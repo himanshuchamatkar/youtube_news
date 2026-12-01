@@ -148,7 +148,7 @@ $BatchContent = @"
 title Indian Stock Shorts Factory - Portable USB Launcher
 color 0b
 echo ======================================================================
-echo           INDIAN STOCK MARKET SHORTS FACTORY (PORTABLE)
+echo           INDIAN STOCK MARKET SHORTS FACTORY (PORTABLE^)
 echo ======================================================================
 echo.
 
@@ -179,30 +179,40 @@ if exist "%~dp0python\python.exe" (
 
 :: 3. Configure and Start Ollama Engine
 echo.
-echo [2/4] Initializing Local AI Engine (Ollama)...
-if exist "%~dp0ollama\ollama.exe" (
-    set "PATH=%~dp0ollama;%PATH%"
-    set "OLLAMA_MODELS=%~dp0models"
-    echo   [OK] Starting portable Ollama with local Qwen 2.5 models...
-    start "Ollama AI Engine" /B "%~dp0ollama\ollama.exe" serve
-    timeout /t 3 /nobreak >nul
-) else (
-    echo   [INFO] Ollama runtime will use local host if present.
-)
+echo [2/4] Initializing Local AI Engine...
+if exist "%~dp0ollama\ollama.exe" goto :START_PORTABLE_OLLAMA
+echo   [INFO] Ollama runtime will use local host if present.
+goto :CHECK_SERVER
 
+:START_PORTABLE_OLLAMA
+tasklist /FI "IMAGENAME eq ollama.exe" 2>NUL | find /I /N "ollama.exe" >NUL
+if "%ERRORLEVEL%"=="0" (
+    echo   [OK] Ollama engine is already running on port 11434.
+    goto :CHECK_SERVER
+)
+set "PATH=%~dp0ollama;%PATH%"
+set "OLLAMA_MODELS=%~dp0models"
+echo   [OK] Starting portable Ollama with local Qwen 2.5 models...
+start "Ollama AI Engine" /B "%~dp0ollama\ollama.exe" serve
+ping -n 3 127.0.0.1 >nul
+
+:CHECK_SERVER
 :: 4. Start the Web Dashboard & Pipeline Backend
 echo.
 echo [3/4] Launching Stock Shorts Automation Engine...
-powershell -NoProfile -Command "try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/api/health' -UseBasicParsing -TimeoutSec 1; if ($r.StatusCode -eq 200) { exit 0 } } catch { exit 1 }"
-if "%ERRORLEVEL%"=="0" (
-    echo   [OK] Backend server is already running on port 8000.
-) else (
-    echo   Command: %PYTHON_EXE% -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
-    start "Stock Shorts Factory Server" cmd /k ""%PYTHON_EXE%" -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
-    echo   Waiting for server to become ready (prevents connection refused)...
-    powershell -NoProfile -Command "$deadline = (Get-Date).AddSeconds(45); while ((Get-Date) -lt $deadline) { try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/api/health' -UseBasicParsing -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } } catch {}; Start-Sleep -Milliseconds 400 }; exit 1"
-)
+powershell -NoProfile -Command "try { `$r = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/api/health' -UseBasicParsing -TimeoutSec 1; if (`$r.StatusCode -eq 200) { exit 0 } } catch { exit 1 }"
+if "%ERRORLEVEL%"=="0" goto :SERVER_ALREADY_UP
 
+echo   Command: %PYTHON_EXE% -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
+start "Stock Shorts Factory Server" cmd /k ""%PYTHON_EXE%" -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
+echo   Waiting for server to become ready...
+powershell -NoProfile -Command "`$deadline = (Get-Date).AddSeconds(45); while ((Get-Date) -lt `$deadline) { try { `$r = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/api/health' -UseBasicParsing -TimeoutSec 2; if (`$r.StatusCode -eq 200) { exit 0 } } catch {}; Start-Sleep -Milliseconds 400 }; exit 1"
+goto :OPEN_DASHBOARD
+
+:SERVER_ALREADY_UP
+echo   [OK] Backend server is already running on port 8000.
+
+:OPEN_DASHBOARD
 :: 5. Open Web Browser
 echo.
 echo [4/4] Opening Dashboard in your browser...
