@@ -61,8 +61,7 @@ class JobManager:
                     "status": "RUNNING",
                     "progress": 0,
                     "current_stage": "initialized",
-                    "is_test": True,
-                    "execution_type": "test"
+                    "is_test": True
                 }).execute()
                 if res.data:
                     return res.data[0]["id"]
@@ -93,8 +92,7 @@ class JobManager:
                 "status": "RUNNING",
                 "progress": 0,
                 "current_stage": "initialized",
-                "is_test": False,
-                "execution_type": "public"
+                "is_test": False
             }).execute()
             
             if res.data:
@@ -413,8 +411,7 @@ class JobManager:
                     "youtube_url": upload_res["youtube_url"],
                     "duration": int(v_duration),
                     "source_urls": [winner_article["url"]],
-                    "status": status_str,
-                    "is_test": is_test
+                    "status": status_str
                 }).execute()
 
                 s6_dur = time.time() - s6_start
@@ -436,12 +433,11 @@ class JobManager:
                     "job_id": job_id,
                     "title": f"{title_prefix}{script_data.title}",
                     "description": script_data.description,
-                    "youtube_video_id": "local",
+                    "youtube_video_id": f"local_{job_id[:8]}",
                     "youtube_url": f"/api/jobs/{job_id}/video",
                     "duration": int(v_duration),
                     "source_urls": [winner_article["url"]],
-                    "status": "test" if is_test else "local",
-                    "is_test": is_test
+                    "status": "test" if is_test else "local"
                 }).execute()
 
             # Complete Job

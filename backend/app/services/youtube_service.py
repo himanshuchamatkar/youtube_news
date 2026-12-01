@@ -1,4 +1,5 @@
 import os
+import time
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from google.oauth2.credentials import Credentials
@@ -10,6 +11,23 @@ class YouTubeService:
         self.client_id = settings.YOUTUBE_CLIENT_ID
         self.client_secret = settings.YOUTUBE_CLIENT_SECRET
         self.refresh_token = settings.YOUTUBE_REFRESH_TOKEN
+        self._oauth_cooldown_until = 0.0
+        self._oauth_warned = False
+
+    def _is_oauth_in_cooldown(self) -> bool:
+        if getattr(settings, "YOUTUBE_API_KEY", ""):
+            return False
+        return time.time() < self._oauth_cooldown_until
+
+    def _handle_api_error(self, context: str, err: Exception):
+        err_str = str(err)
+        if "invalid_grant" in err_str or "expired or revoked" in err_str.lower():
+            self._oauth_cooldown_until = time.time() + 300.0  # 5-minute cooldown
+            if not self._oauth_warned:
+                self._oauth_warned = True
+                print("YouTube Service: OAuth Refresh Token expired/revoked! Run 'python scripts/get_youtube_token.py' to renew (and publish your OAuth app to Production in Google Cloud Console so it stops expiring every 7 days). Using public scraping fallback for analytics.")
+        else:
+            print(f"YouTube Service: {context} failed: {err}")
 
     def _get_credentials(self) -> Credentials:
         if not self.refresh_token or not self.client_id or not self.client_secret:
@@ -80,30 +98,31 @@ class YouTubeService:
             raise e
 
     def fetch_channel_metrics(self) -> Dict[str, Any]:
-        # Try official YouTube API first
-        try:
-            youtube = self._get_api_client()
-            if getattr(settings, "YOUTUBE_API_KEY", ""):
-                res = youtube.channels().list(forHandle="@himanshuChamatkar", part="statistics").execute()
-            else:
-                res = youtube.channels().list(mine=True, part="statistics").execute()
-                
-            if res.get("items"):
-                stats = res["items"][0]["statistics"]
-                sub_count = int(stats.get("subscriberCount", 0))
-                total_views = int(stats.get("viewCount", 0))
-                vid_count = int(stats.get("videoCount", 0))
-                print(f"YouTube Service: Fetched channel stats via API (Subs: {sub_count}, Views: {total_views}, Videos: {vid_count})")
-                return {
-                    "subscriber_count": sub_count,
-                    "total_views": total_views,
-                    "total_videos": vid_count,
-                    "total_likes": 0,
-                    "total_comments": 0,
-                    "success": True
-                }
-        except Exception as e:
-            print(f"YouTube Service: Fetching channel metrics via API failed: {e}. Falling back to scraping...")
+        # Try official YouTube API first (skip if OAuth token is in cooldown)
+        if not self._is_oauth_in_cooldown():
+            try:
+                youtube = self._get_api_client()
+                if getattr(settings, "YOUTUBE_API_KEY", ""):
+                    res = youtube.channels().list(forHandle="@himanshuChamatkar", part="statistics").execute()
+                else:
+                    res = youtube.channels().list(mine=True, part="statistics").execute()
+                    
+                if res.get("items"):
+                    stats = res["items"][0]["statistics"]
+                    sub_count = int(stats.get("subscriberCount", 0))
+                    total_views = int(stats.get("viewCount", 0))
+                    vid_count = int(stats.get("videoCount", 0))
+                    print(f"YouTube Service: Fetched channel stats via API (Subs: {sub_count}, Views: {total_views}, Videos: {vid_count})")
+                    return {
+                        "subscriber_count": sub_count,
+                        "total_views": total_views,
+                        "total_videos": vid_count,
+                        "total_likes": 0,
+                        "total_comments": 0,
+                        "success": True
+                    }
+            except Exception as e:
+                self._handle_api_error("Fetching channel metrics via API", e)
 
         # Fallback: Scrape public handle page
         try:
@@ -212,26 +231,27 @@ class YouTubeService:
         if not video_ids:
             return res_dict
             
-        # Try official YouTube API list first
-        try:
-            youtube = self._get_api_client()
-            
-            chunks = [video_ids[i:i + 50] for i in range(0, len(video_ids), 50)]
-            for chunk in chunks:
-                id_str = ",".join(chunk)
-                res = youtube.videos().list(id=id_str, part="statistics").execute()
-                for item in res.get("items", []):
-                    vid_id = item["id"]
-                    stats = item.get("statistics", {})
-                    res_dict[vid_id] = {
-                        "views": int(stats.get("viewCount", 0)),
-                        "likes": int(stats.get("likeCount", 0)),
-                        "comments": int(stats.get("commentCount", 0))
-                    }
-            print(f"YouTube Service: Fetched {len(res_dict)} video metrics via API")
-            return res_dict
-        except Exception as e:
-            print(f"YouTube Service: Fetching video metrics via API failed: {e}. Falling back to watch page scraping...")
+        # Try official YouTube API list first (skip if OAuth token is in cooldown)
+        if not self._is_oauth_in_cooldown():
+            try:
+                youtube = self._get_api_client()
+                
+                chunks = [video_ids[i:i + 50] for i in range(0, len(video_ids), 50)]
+                for chunk in chunks:
+                    id_str = ",".join(chunk)
+                    res = youtube.videos().list(id=id_str, part="statistics").execute()
+                    for item in res.get("items", []):
+                        vid_id = item["id"]
+                        stats = item.get("statistics", {})
+                        res_dict[vid_id] = {
+                            "views": int(stats.get("viewCount", 0)),
+                            "likes": int(stats.get("likeCount", 0)),
+                            "comments": int(stats.get("commentCount", 0))
+                        }
+                print(f"YouTube Service: Fetched {len(res_dict)} video metrics via API")
+                return res_dict
+            except Exception as e:
+                self._handle_api_error("Fetching video metrics via API", e)
 
         # Fallback to watch page scraping
         for vid_id in video_ids:
@@ -255,6 +275,8 @@ class YouTubeService:
         }
 
     def fetch_channel_videos(self) -> List[Dict[str, Any]]:
+        if self._is_oauth_in_cooldown():
+            return []
         video_list = []
         try:
             youtube = self._get_api_client()
@@ -318,5 +340,5 @@ class YouTubeService:
             return video_list
             
         except Exception as e:
-            print(f"YouTube Service: Fetching channel videos via API failed: {e}")
+            self._handle_api_error("Fetching channel videos via API", e)
             return []

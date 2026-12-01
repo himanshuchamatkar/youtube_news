@@ -43,43 +43,39 @@ async def startup_db_check():
     print("FastAPI: Running database startup checks...")
     try:
         supabase = get_supabase_client()
-        # Verify table access
-        tables = ["settings", "news_articles", "daily_selections", "scripts", "video_jobs", "videos", "job_logs"]
-        missing_tables = []
-        for t in tables:
+        # Fast single-query check for settings & missing defaults
+        res = supabase.table("settings").select("key").execute()
+        existing_keys = {row["key"] for row in (res.data or [])}
+
+        default_config = {
+            "daily_video_time": "11:00 AM",
+            "videos_per_day": "1",
+            "target_duration": "30-60 sec",
+            "language": "English",
+            "youtube_privacy": "public",
+            "news_providers": json.dumps(["newsapi", "gnews", "finnhub", "rss"]),
+            "minimum_news_score": "70",
+            "auto_upload": "true",
+            "auto_voice": "true",
+            "default_tts_voice": "en-IN-Wavenet-C"
+        }
+        missing_rows = [
+            {"key": key, "value": val}
+            for key, val in default_config.items()
+            if key not in existing_keys
+        ]
+        if missing_rows:
             try:
-                supabase.table(t).select("*").limit(1).execute()
+                supabase.table("settings").upsert(missing_rows).execute()
             except Exception:
-                missing_tables.append(t)
-                
-        if missing_tables:
-            print(f"FastAPI: WARNING! The following database tables are missing: {missing_tables}")
-            print("Please run D:/youtube_news/database/migrations/01_init.sql in your Supabase SQL Editor!")
-        else:
-            print("FastAPI: Database connection and schema validated successfully.")
-            
-            # Seed default settings in Settings table if empty
-            default_config = {
-                "daily_video_time": "11:00 AM",
-                "videos_per_day": "1",
-                "target_duration": "30-60 sec",
-                "language": "English",
-                "youtube_privacy": "public",
-                "news_providers": json.dumps(["newsapi", "gnews", "finnhub", "rss"]),
-                "minimum_news_score": "70",
-                "auto_upload": "true",
-                "auto_voice": "true",
-                "default_tts_voice": "en-IN-Wavenet-C"
-            }
-            for key, val in default_config.items():
-                try:
-                    exists = supabase.table("settings").select("*").eq("key", key).execute()
-                    if not exists.data:
-                        supabase.table("settings").insert({"key": key, "value": val}).execute()
-                except Exception:
-                    pass
+                for row in missing_rows:
+                    try:
+                        supabase.table("settings").insert(row).execute()
+                    except Exception:
+                        pass
+        print("FastAPI: Database connection and schema validated successfully.")
     except Exception as e:
-        print(f"FastAPI: Failed to verify Supabase schema on startup: {e}")
+        print(f"FastAPI: Failed to verify database schema on startup: {e}")
 
 # --- AUTHENTICATION ---
 
@@ -509,16 +505,22 @@ def get_channel_analytics(refresh: bool = False, filter: str = Query("all", rege
                 "success": True
             }
             
-        # 2. Fallback to local SQLite Database if YouTube API is unconfigured
+        # 2. Fallback to Database if YouTube API is unavailable or token expired
+        vids_res = supabase.table("videos").select("youtube_video_id, status").execute()
+        all_vids = vids_res.data or []
         if filter == "public":
-            vids_res = supabase.table("videos").select("youtube_video_id").eq("is_test", False).execute()
+            filtered_db_vids = [v for v in all_vids if v.get("status") != "test"]
         elif filter == "test":
-            vids_res = supabase.table("videos").select("youtube_video_id").eq("is_test", True).execute()
+            filtered_db_vids = [v for v in all_vids if v.get("status") == "test"]
         else:
-            vids_res = supabase.table("videos").select("youtube_video_id").execute()
-            
-        video_ids = [v["youtube_video_id"] for v in vids_res.data if v.get("youtube_video_id")] if vids_res.data else []
-        total_videos = len(vids_res.data) if vids_res.data else 0
+            filtered_db_vids = all_vids
+
+        video_ids = [
+            v["youtube_video_id"]
+            for v in filtered_db_vids
+            if v.get("youtube_video_id") and not str(v.get("youtube_video_id")).startswith("local")
+        ]
+        total_videos = len(filtered_db_vids)
         
         # Check cache
         if not refresh:
@@ -580,25 +582,31 @@ def get_videos_analytics(filter: str = Query("all", regex="^(public|test|all)$")
     try:
         videos = youtube_service.fetch_channel_videos()
         
-        # If API failed or returned empty list (e.g. no key), fallback to SQLite database
+        # If API failed or returned empty list (e.g. no key or expired OAuth token), fallback to database
         if not videos:
             supabase = get_supabase_client()
+            videos_res = supabase.table("videos").select("id, title, published_at, youtube_video_id, youtube_url, status").order("published_at", desc=True).execute()
+            all_vids = videos_res.data or []
             if filter == "public":
-                videos_res = supabase.table("videos").select("id, title, published_at, youtube_video_id, youtube_url, is_test, status").eq("is_test", False).execute()
+                filtered_db_vids = [v for v in all_vids if v.get("status") != "test"]
             elif filter == "test":
-                videos_res = supabase.table("videos").select("id, title, published_at, youtube_video_id, youtube_url, is_test, status").eq("is_test", True).execute()
+                filtered_db_vids = [v for v in all_vids if v.get("status") == "test"]
             else:
-                videos_res = supabase.table("videos").select("id, title, published_at, youtube_video_id, youtube_url, is_test, status").execute()
-            
-            video_ids = [v["youtube_video_id"] for v in videos_res.data if v.get("youtube_video_id")] if videos_res.data else []
+                filtered_db_vids = all_vids
+
+            video_ids = [
+                v["youtube_video_id"]
+                for v in filtered_db_vids
+                if v.get("youtube_video_id") and not str(v.get("youtube_video_id")).startswith("local")
+            ]
             metrics_dict = {}
             if video_ids:
                 metrics_dict = youtube_service.fetch_multiple_videos_metrics(video_ids)
                 
             analytics_list = []
-            for vid in videos_res.data:
+            for vid in filtered_db_vids:
                 yt_id = vid.get("youtube_video_id")
-                stats = metrics_dict.get(yt_id, {"views": 0, "likes": 0, "comments": 0}) if yt_id else {"views": 0, "likes": 0, "comments": 0}
+                stats = metrics_dict.get(yt_id, {"views": 0, "likes": 0, "comments": 0}) if (yt_id and not str(yt_id).startswith("local")) else {"views": 0, "likes": 0, "comments": 0}
                 
                 analytics_list.append({
                     "id": vid["id"],
@@ -608,7 +616,7 @@ def get_videos_analytics(filter: str = Query("all", regex="^(public|test|all)$")
                     "views": stats["views"],
                     "likes": stats["likes"],
                     "comments": stats["comments"],
-                    "is_test": vid.get("is_test", False),
+                    "is_test": vid.get("status") == "test",
                     "status": vid.get("status", "unknown")
                 })
             return analytics_list

@@ -154,6 +154,7 @@ echo.
 
 :: Switch working directory to pendrive root
 cd /d "%~dp0"
+set "PYTHONWARNINGS=ignore::FutureWarning"
 
 echo [1/4] Configuring Standalone Environment...
 :: 1. Add Portable FFmpeg to PATH
@@ -192,13 +193,19 @@ if exist "%~dp0ollama\ollama.exe" (
 :: 4. Start the Web Dashboard & Pipeline Backend
 echo.
 echo [3/4] Launching Stock Shorts Automation Engine...
-echo   Command: %PYTHON_EXE% -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
-start "Stock Shorts Factory Server" cmd /k ""%PYTHON_EXE%" -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/api/health' -UseBasicParsing -TimeoutSec 1; if ($r.StatusCode -eq 200) { exit 0 } } catch { exit 1 }"
+if "%ERRORLEVEL%"=="0" (
+    echo   [OK] Backend server is already running on port 8000.
+) else (
+    echo   Command: %PYTHON_EXE% -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
+    start "Stock Shorts Factory Server" cmd /k ""%PYTHON_EXE%" -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
+    echo   Waiting for server to become ready (prevents connection refused)...
+    powershell -NoProfile -Command "$deadline = (Get-Date).AddSeconds(45); while ((Get-Date) -lt $deadline) { try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/api/health' -UseBasicParsing -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } } catch {}; Start-Sleep -Milliseconds 400 }; exit 1"
+)
 
 :: 5. Open Web Browser
 echo.
 echo [4/4] Opening Dashboard in your browser...
-timeout /t 4 /nobreak >nul
 start http://localhost:8000
 
 echo.
