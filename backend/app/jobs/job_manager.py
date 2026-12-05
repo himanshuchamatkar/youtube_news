@@ -19,6 +19,8 @@ class JobManager:
         self.media = MediaService()
         self.youtube = YouTubeService()
         self.cancelled_jobs = set()
+        self.active_jobs = set()
+        self._jobs_lock = threading.Lock()
 
     def log_stage(self, supabase: Any, job_id: str, stage: str, status: str, message: str, duration: float = 0.0, error: Optional[str] = None):
         # Writes verbose logs to job_logs table
@@ -72,6 +74,10 @@ class JobManager:
             if res.data:
                 existing_job = res.data[0]
                 job_id = existing_job["id"]
+
+                if job_id in self.active_jobs:
+                    print(f"JobManager: Production job {job_id} is already running. Returning active job.")
+                    return job_id
                 
                 # Reset existing job to RUNNING (allows unlimited retries)
                 print(f"JobManager: Re-running production job {job_id} for date {today_date}...")
@@ -461,20 +467,38 @@ class JobManager:
             # Cleanup temp files on failure/cancellation
             self.cleanup_temp_files(job_id)
 
+        finally:
+            with self._jobs_lock:
+                self.active_jobs.discard(job_id)
+
     def start_pipeline_job(self, is_test: bool = False) -> str:
-        # Starts the job in a background thread
-        supabase = get_supabase_client()
-        today_str = date.today().isoformat()
-        
-        # 1. Acquire lock
-        job_id = self.acquire_job_lock(supabase, today_str, is_test)
-        
-        # 2. Run background thread
-        thread = threading.Thread(target=self.run_daily_pipeline, args=(job_id, is_test))
-        thread.daemon = True
-        thread.start()
-        
-        return job_id
+        # Starts the job in a background thread (guarded against duplicate double-click runs)
+        with self._jobs_lock:
+            supabase = get_supabase_client()
+            today_str = date.today().isoformat()
+            
+            # 1. Acquire lock
+            job_id = self.acquire_job_lock(supabase, today_str, is_test)
+            
+            if job_id in self.active_jobs:
+                print(f"JobManager: Job {job_id} is already running. Ignoring duplicate trigger.")
+                return job_id
+
+            self.active_jobs.add(job_id)
+            
+            # 2. Run background thread
+            thread = threading.Thread(target=self._run_pipeline_wrapper, args=(job_id, is_test))
+            thread.daemon = True
+            thread.start()
+            
+            return job_id
+
+    def _run_pipeline_wrapper(self, job_id: str, is_test: bool = False):
+        try:
+            self.run_daily_pipeline(job_id, is_test)
+        finally:
+            with self._jobs_lock:
+                self.active_jobs.discard(job_id)
 
     def cancel_job(self, job_id: str):
         self.cancelled_jobs.add(job_id)

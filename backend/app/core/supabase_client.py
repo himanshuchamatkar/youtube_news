@@ -1,9 +1,11 @@
 import os
 import json
+import time
 import uuid
 import sqlite3
 import socket
 import re
+import threading
 from urllib.parse import urlparse
 from datetime import date, datetime
 from typing import Any, List, Dict, Optional, Union
@@ -20,6 +22,26 @@ try:
                 return True
         return original_match(pattern, string, flags)
     supabase._sync.client.re.match = custom_match
+except Exception:
+    pass
+
+# Force HTTP/1.1 in PostgREST SyncClient to prevent HTTP/2 RemoteProtocolError ("Server disconnected")
+# under concurrent FastAPI requests and long-running background tasks.
+try:
+    from postgrest._sync.client import SyncPostgrestClient
+    from httpx import Client as HttpxSyncClient
+
+    def _http1_create_session(self, base_url, headers, timeout, verify=True):
+        return HttpxSyncClient(
+            base_url=base_url,
+            headers=headers,
+            timeout=timeout,
+            verify=verify,
+            follow_redirects=True,
+            http2=False,
+        )
+
+    SyncPostgrestClient.create_session = _http1_create_session
 except Exception:
     pass
 
@@ -387,33 +409,106 @@ class SupabaseClientMock:
     def table(self, table_name: str) -> QueryBuilder:
         return QueryBuilder(table_name, self.db_path)
 
+class ResilientQueryBuilder:
+    """Thread-safe PostgREST query builder wrapper with automatic retry on transient disconnects."""
+    def __init__(self, client_wrapper: "ResilientSupabaseClient", table_name: str):
+        self._wrapper = client_wrapper
+        self._table_name = table_name
+        self._ops: List[tuple] = []
+
+    def __getattr__(self, name: str):
+        def method(*args, **kwargs):
+            self._ops.append((name, args, kwargs))
+            return self
+        return method
+
+    def execute(self):
+        last_err = None
+        for attempt in range(3):
+            try:
+                raw_client = self._wrapper._get_thread_client()
+                builder = raw_client.table(self._table_name)
+                for op_name, args, kwargs in self._ops:
+                    builder = getattr(builder, op_name)(*args, **kwargs)
+                return builder.execute()
+            except Exception as e:
+                err_str = str(e).lower()
+                err_type = type(e).__name__.lower()
+                is_transient = any(tok in err_str or tok in err_type for tok in [
+                    "server disconnected", "remoteprotocolerror", "readerror",
+                    "connecterror", "writeerror", "pooltimeout", "readtimeout",
+                    "eof occurred", "connection reset", "broken pipe", "stream"
+                ])
+                if is_transient and attempt < 2:
+                    last_err = e
+                    self._wrapper._reset_thread_client()
+                    time.sleep(0.25 * (attempt + 1))
+                    continue
+                raise
+        if last_err:
+            raise last_err
+
+
+class ResilientSupabaseClient:
+    """Provides an isolated thread-local HTTP/1.1 Supabase client per worker thread."""
+    def __init__(self, url: str, key: str):
+        self.url = url
+        self.key = key
+        self._local = threading.local()
+
+    def _get_thread_client(self):
+        client = getattr(self._local, "client", None)
+        if client is None:
+            from supabase import create_client
+            client = create_client(self.url, self.key)
+            self._local.client = client
+        return client
+
+    def _reset_thread_client(self):
+        client = getattr(self._local, "client", None)
+        if client is not None:
+            try:
+                if getattr(client, "_postgrest", None) and getattr(client._postgrest, "session", None):
+                    client._postgrest.session.close()
+            except Exception:
+                pass
+            self._local.client = None
+
+    def table(self, table_name: str) -> ResilientQueryBuilder:
+        return ResilientQueryBuilder(self, table_name)
+
+
 _client_instance = None
+_client_lock = threading.Lock()
 
 def get_supabase_client() -> Any:
     global _client_instance
     if _client_instance is not None:
         return _client_instance
 
-    url = (getattr(settings, "SUPABASE_URL", "") or "").strip().rstrip('/')
-    key = (getattr(settings, "SUPABASE_SERVICE_ROLE_KEY", "") or getattr(settings, "SUPABASE_ANON_KEY", "") or "").strip()
-
-    if url and key:
-        try:
-            parsed = urlparse(url)
-            host = parsed.netloc or parsed.path.split('/')[0]
-            # Fast DNS check to verify host exists and internet is available
-            socket.gethostbyname(host)
-            
-            from supabase import create_client
-            cloud_client = create_client(url, key)
-            # Verify connectivity to tables
-            cloud_client.table("settings").select("key").limit(1).execute()
-            print(f"[Database] LIVE: Connected to Cloud Supabase ({host})! Cross-device sync active.")
-            _client_instance = cloud_client
+    with _client_lock:
+        if _client_instance is not None:
             return _client_instance
-        except Exception as e:
-            print(f"[Database] NOTICE: Cloud Supabase is not reachable ({e}).")
-            print("[Database] Using local SQLite database (factory.db). To enable cross-device sync, ensure your Supabase project is unpaused at supabase.com.")
 
-    _client_instance = SupabaseClientMock()
-    return _client_instance
+        url = (getattr(settings, "SUPABASE_URL", "") or "").strip().rstrip('/')
+        key = (getattr(settings, "SUPABASE_SERVICE_ROLE_KEY", "") or getattr(settings, "SUPABASE_ANON_KEY", "") or "").strip()
+
+        if url and key:
+            try:
+                parsed = urlparse(url)
+                host = parsed.netloc or parsed.path.split('/')[0]
+                # Fast DNS check to verify host exists and internet is available
+                socket.gethostbyname(host)
+
+                resilient_client = ResilientSupabaseClient(url, key)
+                # Verify connectivity to tables
+                resilient_client.table("settings").select("key").limit(1).execute()
+                print(f"[Database] LIVE: Connected to Cloud Supabase ({host})! Cross-device sync active.")
+                _client_instance = resilient_client
+                return _client_instance
+            except Exception as e:
+                print(f"[Database] NOTICE: Cloud Supabase is not reachable ({e}).")
+                print("[Database] Using local SQLite database (factory.db). To enable cross-device sync, ensure your Supabase project is unpaused at supabase.com.")
+
+        _client_instance = SupabaseClientMock()
+        return _client_instance

@@ -254,21 +254,29 @@ function App() {
         fetch(`${API_BASE}/api/jobs/${pollingJobId}`, {
           headers: { 'Authorization': `Bearer ${token}` }
         })
-        .then(res => res.json())
+        .then(res => {
+          if (!res.ok) return null;
+          return res.json();
+        })
         .then(data => {
-          setSelectedJob(data);
-          // Update the job list status
-          setJobsHistory(prev => prev.map(j => j.id === data.id ? data : j));
+          if (!data || !data.id) return;
+          setSelectedJob((prev: any) => {
+            const nextLogs = (data.logs && data.logs.length > 0)
+              ? data.logs
+              : (prev?.id === data.id ? (prev.logs || []) : []);
+            return { ...data, logs: nextLogs };
+          });
+          // Update the job list status cleanly
+          setJobsHistory(prev => prev.map(j => j.id === data.id ? { ...j, ...data, logs: (data.logs && data.logs.length > 0) ? data.logs : (j.logs || []) } : j));
           
-          if (data.status === 'COMPLETED' || data.status === 'FAILED' || data.status === 'SKIPPED') {
+          if (['COMPLETED', 'FAILED', 'SKIPPED', 'CANCELLED'].includes(data.status)) {
             setPollingJobId(null);
             fetchVideoHistory();
             fetchChannelAnalytics();
           }
         })
         .catch(err => {
-          console.error("Error polling job: ", err);
-          setPollingJobId(null);
+          console.error("Error polling job (will retry):", err);
         });
       }, 3000);
     }
@@ -336,14 +344,20 @@ function App() {
       const filterParam = filter || analyticsFilter;
       // Channel metrics cache check with filter
       const res = await fetch(`${API_BASE}/api/analytics/channel?refresh=${refresh}&filter=${filterParam}`);
-      const data = await res.json();
-      setChannelMetrics(data);
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.subscriber_count !== undefined) {
+          setChannelMetrics(data);
+        }
+      }
 
       // Video analytics list with filter
       const vRes = await fetch(`${API_BASE}/api/analytics/videos?filter=${filterParam}`);
-      const vData = await vRes.json();
-      if (Array.isArray(vData)) {
-        setVideoAnalytics(vData);
+      if (vRes.ok) {
+        const vData = await vRes.json();
+        if (Array.isArray(vData)) {
+          setVideoAnalytics(vData);
+        }
       }
     } catch (err) {
       console.error(err);
@@ -455,8 +469,8 @@ function App() {
   };
 
   const selectJobById = async (job: any) => {
-    setSelectedJob(prev => prev?.id === job.id && prev.logs ? { ...job, logs: prev.logs } : job);
-    if (job.status === 'RUNNING' || !['COMPLETED', 'FAILED', 'SKIPPED'].includes(job.status)) {
+    setSelectedJob((prev: any) => prev?.id === job.id && prev.logs ? { ...job, logs: prev.logs } : job);
+    if (!['COMPLETED', 'FAILED', 'SKIPPED', 'CANCELLED'].includes(job.status)) {
       setPollingJobId(job.id);
     } else {
       setPollingJobId(null);
@@ -468,7 +482,14 @@ function App() {
       });
       if (res.ok) {
         const fullJob = await res.json();
-        setSelectedJob(fullJob);
+        if (fullJob && fullJob.id) {
+          setSelectedJob((prev: any) => ({
+            ...fullJob,
+            logs: (fullJob.logs && fullJob.logs.length > 0)
+              ? fullJob.logs
+              : (prev?.id === fullJob.id ? (prev.logs || []) : [])
+          }));
+        }
       }
     } catch (err) {
       console.error("Failed to fetch full job details:", err);
@@ -480,19 +501,30 @@ function App() {
       const res = await fetch(`${API_BASE}/api/jobs`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
+      if (!res.ok) return;
       const data = await res.json();
       if (Array.isArray(data)) {
         setJobsHistory(data);
         // Find if there is any running job to resume polling
-        const running = data.find(j => j.status === 'RUNNING' || !['COMPLETED', 'FAILED', 'SKIPPED'].includes(j.status));
+        const running = data.find(j => !['COMPLETED', 'FAILED', 'SKIPPED', 'CANCELLED'].includes(j.status));
         if (running) {
           setPollingJobId(running.id);
           // Only update selectedJob metadata; DO NOT wipe out existing logs!
-          setSelectedJob(prev => {
+          setSelectedJob((prev: any) => {
             if (prev?.id === running.id) {
-              return { ...running, logs: prev.logs || [], youtube_url: prev.youtube_url || running.youtube_url };
+              const mergedLogs = (running.logs && running.logs.length > 0) ? running.logs : (prev.logs || []);
+              return { ...running, logs: mergedLogs, youtube_url: prev.youtube_url || running.youtube_url };
             }
             return prev || running;
+          });
+        } else {
+          // Keep currently selected job synced with latest status while preserving its logs
+          setSelectedJob((prev: any) => {
+            if (!prev) return prev;
+            const updated = data.find((j: any) => j.id === prev.id);
+            if (!updated) return prev;
+            const mergedLogs = (updated.logs && updated.logs.length > 0) ? updated.logs : (prev.logs || []);
+            return { ...prev, ...updated, logs: mergedLogs };
           });
         }
       }
@@ -523,7 +555,10 @@ function App() {
     }
   };
 
+  const triggerLockRef = useRef(false);
   const triggerDailyPipeline = async () => {
+    if (triggerLockRef.current) return;
+    triggerLockRef.current = true;
     try {
       const res = await fetch(`${API_BASE}/api/jobs/daily-news?is_test=${isTestMode}`, {
         method: 'POST',
@@ -539,6 +574,8 @@ function App() {
       }
     } catch (err) {
       alert("Error starting pipeline job.");
+    } finally {
+      setTimeout(() => { triggerLockRef.current = false; }, 2000);
     }
   };
 
