@@ -3,7 +3,7 @@ import {
   TrendingUp, Tv, FileText, Settings, Activity, Play, 
   RefreshCw, User, Lock, LogOut, AlertCircle, 
   ExternalLink, Clock, Video, Award, Users,
-  Database, Sparkles, Trash2, Filter
+  Database, Sparkles, Trash2, Filter, Zap
 } from 'lucide-react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, 
@@ -854,7 +854,7 @@ function App() {
       </aside>
 
       {/* Main dashboard content panel */}
-      <main className="flex-1 p-6 md:p-10 overflow-y-auto max-w-6xl mx-auto w-full">
+      <main className="flex-1 p-6 md:p-10 overflow-y-auto max-w-7xl mx-auto w-full">
         {activeTab === 'dashboard' && (
           <div className="space-y-8">
             <header className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
@@ -917,19 +917,20 @@ function App() {
             </header>
 
             {/* Statistics Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
               {[
                 { title: 'Subscribers', value: (channelMetrics?.subscriber_count ?? 0).toLocaleString(), icon: Users, color: 'text-blue-400 border-blue-500/20' },
                 { title: 'Total Views', value: (channelMetrics?.total_views ?? 0).toLocaleString(), icon: Tv, color: 'text-finance-success border-green-500/20' },
-                { title: 'Shorts Published', value: channelMetrics?.total_videos ?? 0, icon: Video, color: 'text-purple-400 border-purple-500/20' },
+                { title: 'Shorts Published', value: channelMetrics?.total_shorts ?? channelMetrics?.total_videos ?? 0, icon: Zap, color: 'text-purple-400 border-purple-500/20' },
+                { title: 'Videos Published', value: channelMetrics?.total_long_videos ?? 0, icon: Video, color: 'text-cyan-400 border-cyan-500/20' },
                 { title: 'Quality Threshold', value: `${settingsForm.minimum_news_score} / 100`, icon: Award, color: 'text-finance-accent border-yellow-500/20' },
               ].map((stat, idx) => (
-                <div key={idx} className={`glass-panel p-6 rounded-2xl border ${stat.color} flex items-center justify-between`}>
+                <div key={idx} className={`glass-panel p-5 rounded-2xl border ${stat.color} flex items-center justify-between`}>
                   <div>
-                    <span className="text-xs font-bold text-finance-textMuted uppercase tracking-wider">{stat.title}</span>
+                    <span className="text-[11px] font-bold text-finance-textMuted uppercase tracking-wider">{stat.title}</span>
                     <h3 className="text-2xl font-black text-white mt-1.5">{stat.value}</h3>
                   </div>
-                  <stat.icon className={`w-10 h-10 ${stat.color.split(' ')[0]} opacity-80`} />
+                  <stat.icon className={`w-9 h-9 ${stat.color.split(' ')[0]} opacity-80 shrink-0`} />
                 </div>
               ))}
             </div>
@@ -963,7 +964,7 @@ function App() {
                 <div className="flex justify-between items-center mb-6">
                   <h3 className="text-lg font-bold text-white flex items-center gap-2">
                     <TrendingUp className="text-finance-accent w-5 h-5" />
-                    Views Trend - {analyticsFilter === 'public' ? 'Public' : analyticsFilter === 'test' ? 'Test' : 'All'} Shorts
+                    Views Trend - {analyticsFilter === 'public' ? 'Public' : analyticsFilter === 'test' ? 'Test' : 'All'} Videos
                   </h3>
                   {videoAnalytics.length > 1 && (
                     <div className="flex items-center gap-2">

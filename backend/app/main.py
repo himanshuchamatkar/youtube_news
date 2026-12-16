@@ -464,6 +464,8 @@ def get_channel_analytics(refresh: bool = False, filter: str = Query("all", rege
                 
             total_views = sum(v.get("views", 0) for v in filtered_vids)
             total_videos = len(filtered_vids)
+            total_shorts = sum(1 for v in filtered_vids if v.get("is_short", v.get("duration", 45) <= 65))
+            total_long_videos = total_videos - total_shorts
             
             # Fetch subscriber count (use cache if < 10 mins old and not refresh)
             subscriber_count = 0
@@ -505,13 +507,15 @@ def get_channel_analytics(refresh: bool = False, filter: str = Query("all", rege
                 "subscriber_count": subscriber_count,
                 "total_views": total_views,
                 "total_videos": total_videos,
+                "total_shorts": total_shorts,
+                "total_long_videos": total_long_videos,
                 "total_likes": 0,
                 "total_comments": 0,
                 "success": True
             }
             
         # 2. Fallback to Database if YouTube API is unavailable or token expired
-        vids_res = supabase.table("videos").select("youtube_video_id, status").execute()
+        vids_res = supabase.table("videos").select("youtube_video_id, status, duration").execute()
         all_vids = vids_res.data or []
         if filter == "public":
             filtered_db_vids = [v for v in all_vids if v.get("status") != "test"]
@@ -526,6 +530,8 @@ def get_channel_analytics(refresh: bool = False, filter: str = Query("all", rege
             if v.get("youtube_video_id") and not str(v.get("youtube_video_id")).startswith("local")
         ]
         total_videos = len(filtered_db_vids)
+        total_shorts = sum(1 for v in filtered_db_vids if (v.get("duration") or 45) <= 65)
+        total_long_videos = total_videos - total_shorts
         
         # Check cache
         if not refresh:
@@ -545,6 +551,8 @@ def get_channel_analytics(refresh: bool = False, filter: str = Query("all", rege
                             "subscriber_count": cached_stat.get("subscriber_count", 0),
                             "total_views": cached_stat.get("total_views", 0),
                             "total_videos": total_videos,
+                            "total_shorts": total_shorts,
+                            "total_long_videos": total_long_videos,
                             "total_likes": 0,
                             "total_comments": 0,
                             "success": True
@@ -574,6 +582,8 @@ def get_channel_analytics(refresh: bool = False, filter: str = Query("all", rege
             "subscriber_count": subscriber_count,
             "total_views": total_views,
             "total_videos": total_videos,
+            "total_shorts": total_shorts,
+            "total_long_videos": total_long_videos,
             "total_likes": 0,
             "total_comments": 0,
             "success": True

@@ -305,18 +305,30 @@ class YouTubeService:
                 
             video_ids = [item["snippet"]["resourceId"]["videoId"] for item in items]
             
-            # 3. Get detailed status and statistics for these videos
+            # 3. Get detailed status, statistics, and duration for these videos
             id_str = ",".join(video_ids)
             videos_res = youtube.videos().list(
                 id=id_str,
-                part="snippet,statistics,status"
+                part="snippet,statistics,status,contentDetails"
             ).execute()
             
+            import re as _re
+            def _parse_iso_dur(iso_str: str) -> int:
+                m = _re.match(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", iso_str or "")
+                if not m:
+                    return 45
+                h = int(m.group(1) or 0)
+                mins = int(m.group(2) or 0)
+                s = int(m.group(3) or 0)
+                return h * 3600 + mins * 60 + s
+
             for item in videos_res.get("items", []):
                 vid_id = item["id"]
                 snippet = item.get("snippet", {})
                 stats = item.get("statistics", {})
                 status = item.get("status", {})
+                content_details = item.get("contentDetails", {})
+                dur_sec = _parse_iso_dur(content_details.get("duration", ""))
                 
                 privacy = status.get("privacyStatus", "public") # public, private, unlisted
                 is_test = privacy in ["private", "unlisted"]
@@ -330,8 +342,9 @@ class YouTubeService:
                     "comments": int(stats.get("commentCount", 0)),
                     "status": "test" if is_test else "uploaded",
                     "is_test": is_test,
+                    "is_short": dur_sec <= 65,
                     "youtube_url": f"https://youtu.be/{vid_id}",
-                    "duration": 45,
+                    "duration": dur_sec,
                     "job_id": ""
                 })
             
