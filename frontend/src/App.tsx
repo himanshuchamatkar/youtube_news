@@ -857,9 +857,9 @@ function App() {
       <main className="flex-1 p-6 md:p-10 overflow-y-auto max-w-6xl mx-auto w-full">
         {activeTab === 'dashboard' && (
           <div className="space-y-8">
-            <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <header className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
               <div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <h1 className="text-3xl font-extrabold tracking-tight text-white">Daily Overview</h1>
                   <button
                     onClick={() => fetchChannelAnalytics(true)}
@@ -869,34 +869,33 @@ function App() {
                   >
                     <RefreshCw className={`w-4 h-4 ${isRefreshingAnalytics ? 'animate-spin' : ''}`} />
                   </button>
+                  {/* Active Video Format Badge (links to Settings) */}
+                  <button
+                    onClick={() => setActiveTab('settings')}
+                    title="Change video format or duration in System Settings"
+                    className="px-3 py-1.5 rounded-xl bg-finance-card/80 border border-yellow-500/20 hover:border-finance-accent/50 text-xs font-bold text-white flex items-center gap-1.5 transition-all whitespace-nowrap"
+                  >
+                    <Video className="w-3.5 h-3.5 text-finance-accent shrink-0" />
+                    {settingsForm.video_format === 'long'
+                      ? `Landscape 16:9 • Max ${settingsForm.long_max_duration}s`
+                      : `Short 9:16 • Max ${settingsForm.short_max_duration}s`}
+                  </button>
                 </div>
                 <p className="text-sm text-finance-textMuted mt-1">Status cards, general analytics, and manual automation trigger.</p>
               </div>
               
-              <div className="flex flex-wrap items-center gap-3">
-                {/* Active Video Format Badge (links to Settings) */}
-                <button
-                  onClick={() => setActiveTab('settings')}
-                  title="Change video format or duration in System Settings"
-                  className="px-3.5 py-2 rounded-xl bg-finance-card/80 border border-yellow-500/20 hover:border-finance-accent/50 text-xs font-bold text-white flex items-center gap-2 transition-all"
-                >
-                  <Video className="w-4 h-4 text-finance-accent" />
-                  {settingsForm.video_format === 'long'
-                    ? `Landscape 16:9 • Max ${settingsForm.long_max_duration}s`
-                    : `Short 9:16 • Max ${settingsForm.short_max_duration}s`}
-                </button>
-
+              <div className="flex items-center gap-3 shrink-0">
                 {/* Production / Test Mode Toggle Switch */}
                 <div className="flex items-center bg-finance-card/80 p-1 rounded-xl border border-yellow-500/10 shrink-0">
                   <button 
                     onClick={() => setIsTestMode(false)}
-                    className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${!isTestMode ? 'bg-finance-accent text-finance-dark shadow-md' : 'text-finance-textMuted hover:text-white'}`}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${!isTestMode ? 'bg-finance-accent text-finance-dark shadow-md' : 'text-finance-textMuted hover:text-white'}`}
                   >
                     Production Mode
                   </button>
                   <button 
                     onClick={() => setIsTestMode(true)}
-                    className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${isTestMode ? 'bg-finance-accent text-finance-dark shadow-md' : 'text-finance-textMuted hover:text-white'}`}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${isTestMode ? 'bg-finance-accent text-finance-dark shadow-md' : 'text-finance-textMuted hover:text-white'}`}
                   >
                     Test Mode
                   </button>
@@ -905,13 +904,13 @@ function App() {
                 <button
                   onClick={triggerDailyPipeline}
                   disabled={!!pollingJobId}
-                  className={`flex items-center gap-2 px-6 py-3 font-bold rounded-xl shadow-lg transition-all duration-300 ${
+                  className={`flex items-center gap-2 px-5 py-2.5 font-bold text-sm rounded-xl shadow-lg transition-all duration-300 whitespace-nowrap shrink-0 ${
                     pollingJobId 
                       ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
                       : 'bg-finance-accent hover:bg-yellow-500 text-finance-dark shadow-yellow-500/10 hover:shadow-yellow-500/25 active:scale-95'
                   }`}
                 >
-                  <Play className="w-5 h-5 shrink-0" />
+                  <Play className="w-4 h-4 shrink-0" />
                   {pollingJobId ? 'Job Running...' : (isTestMode ? "Run Test Script" : "Run Today's Script")}
                 </button>
               </div>
