@@ -305,11 +305,11 @@ class YouTubeService:
                 
             video_ids = [item["snippet"]["resourceId"]["videoId"] for item in items]
             
-            # 3. Get detailed status, statistics, and duration for these videos
+            # 3. Get detailed status, statistics, duration, and video aspect ratio
             id_str = ",".join(video_ids)
             videos_res = youtube.videos().list(
                 id=id_str,
-                part="snippet,statistics,status,contentDetails"
+                part="snippet,statistics,status,contentDetails,fileDetails"
             ).execute()
             
             import re as _re
@@ -328,21 +328,32 @@ class YouTubeService:
                 stats = item.get("statistics", {})
                 status = item.get("status", {})
                 content_details = item.get("contentDetails", {})
+                file_details = item.get("fileDetails", {})
+                streams = file_details.get("videoStreams") or []
                 dur_sec = _parse_iso_dur(content_details.get("duration", ""))
+                title_str = snippet.get("title", "YouTube Video")
+
+                # Classify True Landscape (16:9) vs Vertical Short (9:16)
+                if streams and streams[0].get("widthPixels") and streams[0].get("heightPixels"):
+                    w = int(streams[0]["widthPixels"])
+                    h = int(streams[0]["heightPixels"])
+                    is_short = (h >= w)
+                else:
+                    is_short = (dur_sec <= 60) and ("Market Deep Dive" not in title_str)
                 
                 privacy = status.get("privacyStatus", "public") # public, private, unlisted
                 is_test = privacy in ["private", "unlisted"]
                 
                 video_list.append({
                     "id": vid_id,
-                    "title": snippet.get("title", "YouTube Video"),
+                    "title": title_str,
                     "published_at": snippet.get("publishedAt", ""),
                     "views": int(stats.get("viewCount", 0)),
                     "likes": int(stats.get("likeCount", 0)),
                     "comments": int(stats.get("commentCount", 0)),
                     "status": "test" if is_test else "uploaded",
                     "is_test": is_test,
-                    "is_short": dur_sec <= 65,
+                    "is_short": is_short,
                     "youtube_url": f"https://youtu.be/{vid_id}",
                     "duration": dur_sec,
                     "job_id": ""
