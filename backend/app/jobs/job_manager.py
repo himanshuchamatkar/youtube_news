@@ -79,8 +79,12 @@ class JobManager:
                     print(f"JobManager: Production job {job_id} is already running. Returning active job.")
                     return job_id
                 
-                # Reset existing job to RUNNING (allows unlimited retries)
+                # Reset existing job to RUNNING (allows unlimited retries) and clear old stage logs
                 print(f"JobManager: Re-running production job {job_id} for date {today_date}...")
+                try:
+                    supabase.table("job_logs").delete().eq("job_id", job_id).execute()
+                except Exception as log_del_err:
+                    print(f"JobManager: Failed to clear old logs on re-run: {log_del_err}")
                 supabase.table("video_jobs").update({
                     "status": "RUNNING",
                     "progress": 0,
@@ -115,6 +119,10 @@ class JobManager:
                 res = supabase.table("video_jobs").select("*").eq("job_date", today_date).eq("is_test", False).execute()
                 if res.data:
                     job_id = res.data[0]["id"]
+                    try:
+                        supabase.table("job_logs").delete().eq("job_id", job_id).execute()
+                    except Exception:
+                        pass
                     supabase.table("video_jobs").update({
                         "status": "RUNNING",
                         "progress": 0,

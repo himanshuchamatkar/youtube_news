@@ -244,10 +244,12 @@ function App() {
     }
   }, [activeTab, token]);
 
-  // Scroll to bottom of logs on updates
+  // Scroll to bottom of logs on updates (contained inside log viewer only)
   useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [selectedJob?.logs]);
+    if (consoleTab === 'logs') {
+      logEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [selectedJob?.logs, consoleTab]);
 
   // Job Polling hook
   useEffect(() => {
@@ -575,6 +577,11 @@ function App() {
       });
       const data = await res.json();
       if (data.success) {
+        setSelectedJob((prev: any) =>
+          prev?.id === data.job_id
+            ? { ...prev, status: 'RUNNING', progress: 0, current_stage: 'initialized', logs: [], error_message: null }
+            : prev
+        );
         setPollingJobId(data.job_id);
         setActiveTab('jobs');
         fetchJobsHistory();
@@ -1449,7 +1456,7 @@ function App() {
               </div>
 
               {/* Progress and Live logs panel */}
-              <div className="lg:col-span-2 glass-panel p-6 rounded-2xl border border-yellow-500/10 flex flex-col max-h-[78vh] overflow-y-auto">
+              <div className="lg:col-span-2 glass-panel p-6 rounded-2xl border border-yellow-500/10 flex flex-col">
                 {selectedJob ? (
                   <div className="flex flex-col space-y-4">
                     <div>
@@ -1520,7 +1527,7 @@ function App() {
 
                       {consoleTab === 'workflow' ? (
                         <div className="flex flex-col">
-                          <div className="space-y-4 relative pl-3 before:absolute before:left-[30px] before:top-2 before:bottom-2 before:w-[2px] before:bg-zinc-800/80 before:border-dashed before:border-zinc-700/60 overflow-y-auto max-h-[380px] pr-2 pb-2">
+                          <div className="space-y-4 relative pl-3 before:absolute before:left-[30px] before:top-2 before:bottom-2 before:w-[2px] before:bg-zinc-800/80 before:border-dashed before:border-zinc-700/60 overflow-y-auto max-h-[420px] pr-2 pb-2">
                             {/* Node 1: Trigger */}
                             {renderWorkflowNode({
                               name: "Pipeline Trigger",
