@@ -1,0 +1,27 @@
+import React from 'react';
+import { Composition } from 'remotion';
+import { DynamicExplainer } from './DynamicExplainer';
+import { VideoProps } from './types';
+import defaultProps from './defaultProps.json';
+
+export const RemotionRoot: React.FC = () => {
+  return (
+    <Composition
+      id="DynamicExplainer"
+      component={DynamicExplainer}
+      durationInFrames={defaultProps.totalFrames || 900}
+      fps={defaultProps.fps || 30}
+      width={1920}
+      height={1080}
+      defaultProps={defaultProps as VideoProps}
+      calculateMetadata={({ props }) => {
+        return {
+          durationInFrames: Math.max(props.totalFrames || 900, 30),
+          fps: props.fps || 30,
+          width: 1920,
+          height: 1080,
+        };
+      }}
+    />
+  );
+};

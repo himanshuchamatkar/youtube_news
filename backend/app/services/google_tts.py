@@ -8,19 +8,33 @@ class TTSService:
         print("TTS Service: Initialized using Edge-TTS (Free Neural Voices).")
 
     async def generate_narration(self, text: str, output_path: str, voice_name: str = "en-IN-Wavenet-C", speaking_rate: float = 1.05) -> str:
-        """Generate narration audio file. Returns the output path."""
+        """Generate narration audio file with retries on transient Edge-TTS drops."""
         print(f"TTS Service: Synthesizing narration to {output_path}...")
         
         edge_voice, rate_str = self._resolve_voice(voice_name, speaking_rate)
-        communicate = edge_tts.Communicate(text, edge_voice, rate=rate_str)
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
-        try:
-            await communicate.save(output_path)
-            print(f"TTS Service: Generated audio file successfully at {output_path} using voice: {edge_voice} (Rate: {rate_str})")
-            return output_path
-        except Exception as e:
-            print(f"TTS Service: Speech synthesis failed: {e}")
-            raise e
+        
+        last_err = None
+        attempts = [
+            (edge_voice, rate_str),
+            (edge_voice, rate_str),
+            (edge_voice, "+0%"),
+            ("en-IN-NeerjaNeural" if edge_voice == "en-IN-PrabhatNeural" else "en-IN-PrabhatNeural", "+0%"),
+        ]
+        for idx, (v, r) in enumerate(attempts):
+            try:
+                communicate = edge_tts.Communicate(text, v, rate=r)
+                await communicate.save(output_path)
+                if os.path.exists(output_path) and os.path.getsize(output_path) > 500:
+                    print(f"TTS Service: Generated audio file successfully at {output_path} using voice: {v} (Rate: {r})")
+                    return output_path
+            except Exception as e:
+                last_err = e
+                print(f"TTS Service: Attempt {idx + 1} failed ({e}). Retrying...")
+                await asyncio.sleep(1.0 * (idx + 1))
+
+        print(f"TTS Service: Speech synthesis failed after retries: {last_err}")
+        raise last_err
 
     async def generate_narration_with_timestamps(self, text: str, output_path: str, voice_name: str = "en-IN-Wavenet-C", speaking_rate: float = 1.05) -> Tuple[str, List[Dict]]:
         """

@@ -16,10 +16,25 @@ class FFmpegRenderer:
         self.logo_path = os.path.join(self.base_dir, "logo", "logo.png")
         self.cta_path = os.path.join(self.base_dir, "logo", "cta_subscribe.jpg")
 
+    def _resolve_bin(self, name: str) -> str:
+        import shutil
+        found = shutil.which(name)
+        if found:
+            return found
+        for candidate in [
+            os.path.join(self.base_dir, "ffmpeg", f"{name}.exe"),
+            os.path.join(self.base_dir, "remotion", "node_modules", "@remotion", "compositor-win32-x64-msvc", f"{name}.exe"),
+            fr"D:\StockShorts_USB_Ready\ffmpeg\{name}.exe",
+            fr"C:\ffmpeg\bin\{name}.exe",
+        ]:
+            if os.path.exists(candidate):
+                return candidate
+        return name
+
     def get_audio_duration(self, audio_path: str) -> float:
         """Use ffprobe to get the exact duration of the audio file."""
         cmd = [
-            "ffprobe", "-v", "error", "-show_entries", "format=duration",
+            self._resolve_bin("ffprobe"), "-v", "error", "-show_entries", "format=duration",
             "-of", "default=noprint_wrappers=1:nokey=1", audio_path
         ]
         try:
@@ -37,15 +52,16 @@ class FFmpegRenderer:
         is_image = input_path.lower().endswith(('.jpg', '.jpeg', '.png'))
         scale_filter = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920"
         
+        ffmpeg_bin = self._resolve_bin("ffmpeg")
         if is_image:
             cmd = [
-                "ffmpeg", "-y", "-nostdin", "-threads", "1", "-loop", "1", "-i", input_path,
+                ffmpeg_bin, "-y", "-nostdin", "-threads", "1", "-loop", "1", "-i", input_path,
                 "-t", str(duration), "-r", "30", "-pix_fmt", "yuv420p",
                 "-vf", scale_filter, "-c:v", "libx264", "-preset", "superfast", output_path
             ]
         else:
             cmd = [
-                "ffmpeg", "-y", "-nostdin", "-threads", "1", "-ss", "0", "-i", input_path,
+                ffmpeg_bin, "-y", "-nostdin", "-threads", "1", "-ss", "0", "-i", input_path,
                 "-t", str(duration), "-r", "30", "-an", "-pix_fmt", "yuv420p",
                 "-vf", scale_filter, "-c:v", "libx264", "-preset", "superfast", output_path
             ]
@@ -72,7 +88,7 @@ class FFmpegRenderer:
                 f.write(f"file '{formatted_path}'\n")
 
         cmd = [
-            "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", list_file_path,
+            self._resolve_bin("ffmpeg"), "-y", "-f", "concat", "-safe", "0", "-i", list_file_path,
             "-c", "copy", output_path
         ]
         
@@ -249,7 +265,7 @@ class FFmpegRenderer:
         
         # === ASSEMBLE COMMAND ===
         cmd = [
-            "ffmpeg", "-y", "-nostdin", "-threads", "1",
+            self._resolve_bin("ffmpeg"), "-y", "-nostdin", "-threads", "1",
             *inputs,
             "-filter_complex", filter_complex,
             "-map", f"[{current_out}]",

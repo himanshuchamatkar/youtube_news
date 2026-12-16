@@ -13,6 +13,7 @@ from backend.app.services.financial_extractor import FinancialExtractor
 from backend.app.video.chart_generator import ChartGenerator
 from backend.app.video.caption_generator import CaptionGenerator
 from backend.app.video.ffmpeg_renderer import FFmpegRenderer
+from backend.app.video.remotion_renderer import RemotionRenderer
 from PIL import Image, ImageDraw
 
 
@@ -23,6 +24,7 @@ class MediaService:
         self.charts = ChartGenerator()
         self.captions = CaptionGenerator()
         self.ffmpeg = FFmpegRenderer()
+        self.remotion = RemotionRenderer()
         self.extractor = FinancialExtractor()
         
         base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
@@ -69,7 +71,7 @@ class MediaService:
             
         return paths
 
-    async def generate_video(self, article: Dict[str, Any], script_data: Dict[str, Any], job_id: str, stage_callback: Any = None) -> str:
+    async def generate_video(self, article: Dict[str, Any], script_data: Dict[str, Any], job_id: str, stage_callback: Any = None, voice_name: str = "en-IN-Wavenet-C") -> str:
         """
         Full video generation pipeline:
         1. Extract financial data from article
@@ -108,12 +110,12 @@ class MediaService:
         
         try:
             audio_path, word_timestamps = await self.tts.generate_narration_with_timestamps(
-                script_text, job_audio_path
+                script_text, job_audio_path, voice_name=voice_name
             )
             print(f"MediaService: Got {len(word_timestamps)} word timestamps from TTS")
         except Exception as tts_err:
             print(f"MediaService: Timestamp TTS failed, falling back: {tts_err}")
-            await self.tts.generate_narration(script_text, job_audio_path)
+            await self.tts.generate_narration(script_text, job_audio_path, voice_name=voice_name)
             word_timestamps = []
         
         # Get exact audio duration
@@ -270,3 +272,26 @@ class MediaService:
 
         print(f"MediaService: Rendering finished. Output short saved to {final_video_path}")
         return final_video_path
+
+    async def generate_long_video(
+        self,
+        article: Dict[str, Any],
+        long_script_data: Dict[str, Any],
+        job_id: str,
+        voice_name: str = "en-IN-Wavenet-B",
+        stage_callback: Any = None,
+    ) -> str:
+        """Render a full-screen 1920x1080 landscape motion-graphics video via Remotion."""
+        final_video_path = os.path.join(self.rendered_dir, f"long_{job_id}.mp4")
+        company = long_script_data.get("company") or article.get("company") or "Indian Markets"
+        sector = long_script_data.get("sector") or article.get("sector") or "Equities"
+
+        return await self.remotion.render_long_video(
+            job_id=job_id,
+            long_script=long_script_data,
+            company=company,
+            sector=sector,
+            voice_name=voice_name,
+            output_path=final_video_path,
+            stage_callback=stage_callback,
+        )

@@ -1,11 +1,54 @@
 import json
+import random
 import google.generativeai as genai
 from pydantic import BaseModel, Field
-from typing import List, Optional, Any
+from typing import List, Optional, Any, Dict
 from backend.app.core.config import settings
 from backend.app.core.supabase_client import get_supabase_client
 
-# Define structured Pydantic schemas for Gemini outputs
+AVAILABLE_THEMES = [
+    "cyber_terminal",
+    "bull_emerald",
+    "bear_crimson",
+    "royal_fintech",
+    "saffron_market",
+    "institutional_ivory",
+    "copper_industrial",
+]
+
+AVAILABLE_MOTIFS = [
+    "grid_pulse",
+    "orbit_rings",
+    "data_stream",
+    "dot_matrix",
+    "diagonal_beams",
+]
+
+AVAILABLE_HEADERS = ["editorial_badge", "ticker_bar", "minimal"]
+
+AVAILABLE_LAYOUTS = [
+    "hero_stat",
+    "breaking_ticker",
+    "split_versus",
+    "cascade_flow",
+    "timeline_steps",
+    "kpi_grid",
+    "bar_comparison",
+    "trend_curve",
+    "deep_dive_cards",
+    "takeaway_checklist",
+]
+
+OPENER_LAYOUTS = [
+    "hero_stat",
+    "breaking_ticker",
+    "kpi_grid",
+    "trend_curve",
+    "split_versus",
+    "deep_dive_cards",
+]
+
+
 class NewsEvaluation(BaseModel):
     selected: bool = Field(description="True if this is a high-quality Indian market news story fit for today's video.")
     score: int = Field(description="A quality score from 0-100.")
@@ -16,14 +59,52 @@ class NewsEvaluation(BaseModel):
     sector: str = Field(description="Sector (e.g. IT, Banking, Auto, Pharma, FMCG, Energy, N/A)")
     needs_verification: bool = Field(description="True if the source numbers or facts seem dubious and need verification.")
 
+
 class ScriptOutput(BaseModel):
-    title: str = Field(description="Catchy but professional YouTube Short title (max 70 characters). Must end with '| Indian Stock Market Today'")
+    title: str = Field(description="Catchy professional YouTube title (max 75 characters).")
     hook: str = Field(description="High-impact opening sentence (first 3-5 seconds).")
-    script: str = Field(description="The complete narration script (30-60 seconds, approx 120-150 words). Avoid investment advice like 'Buy' or 'Sell', use 'Could affect' or 'Investors are watching'.")
+    script: str = Field(description="The complete narration script scaled to the requested target duration. Avoid investment advice like 'Buy' or 'Sell', use 'Could affect' or 'Investors are watching'.")
     description: str = Field(description="Comprehensive YouTube description containing summary and disclaimer.")
     hashtags: List[str] = Field(description="List of 3-5 relevant financial hashtags.")
     source_urls: List[str] = Field(description="List of source URLs for attribution.")
     disclaimer: str = Field(description="Disclaimer: 'This content is for informational purposes only and is not financial advice.'")
+
+
+class LongSceneItem(BaseModel):
+    id: str = Field(description="Unique scene id like 'scene_1', 'scene_2', etc.")
+    layout: str = Field(description="One of: hero_stat, breaking_ticker, split_versus, cascade_flow, timeline_steps, kpi_grid, bar_comparison, trend_curve, deep_dive_cards, takeaway_checklist")
+    variant: str = Field(default="left", description="Visual alignment variation: left, right, or center")
+    badge: str = Field(description="Short 2-4 word uppercase pill badge for this scene")
+    headline: str = Field(description="Punchy 5-10 word visual headline for the screen")
+    subtitle: str = Field(default="", description="Short 1-sentence visual subtitle")
+    icon: str = Field(default="trending-up", description="Icon name from: trending-up, trending-down, bank, coin, cpu, building, alert, shield, zap, globe, bar-chart, clock, target, factory, layers, briefcase, bell")
+    narration: str = Field(description="Spoken voiceover narration for this scene (~55-85 words). Rich, analytical, factual.")
+    heroNumber: Optional[float] = Field(default=None, description="Numeric value for hero_stat animated counter")
+    heroPrefix: str = Field(default="", description="Prefix like 'Rs ' or '+'")
+    heroSuffix: str = Field(default="%", description="Suffix like '%', ' Cr', 'x'")
+    heroLabel: str = Field(default="", description="Short uppercase label under heroNumber")
+    bullets: List[str] = Field(default_factory=list, description="2-4 concise on-screen bullet points (under 10 words each)")
+    metrics: List[Dict[str, Any]] = Field(default_factory=list, description="For kpi_grid: list of {label, value, delta, positive, icon}")
+    steps: List[Dict[str, Any]] = Field(default_factory=list, description="For cascade_flow or timeline_steps: list of {title, detail, icon}")
+    bars: List[Dict[str, Any]] = Field(default_factory=list, description="For bar_comparison: list of {label, value, displayValue, highlight}")
+    curvePoints: List[float] = Field(default_factory=list, description="For trend_curve: 5-7 numeric values representing trend progression")
+    curveLabels: List[str] = Field(default_factory=list, description="For trend_curve: 5-7 short labels matching curvePoints")
+    leftCol: Optional[Dict[str, Any]] = Field(default=None, description="For split_versus: {title, points: [...], tone: 'positive', icon: 'trending-up'}")
+    rightCol: Optional[Dict[str, Any]] = Field(default=None, description="For split_versus: {title, points: [...], tone: 'negative', icon: 'alert'}")
+    quoteText: str = Field(default="", description="For deep_dive_cards: concise key analytical takeaway")
+
+
+class LongScriptOutput(BaseModel):
+    title: str = Field(description="Professional YouTube explainer video title (max 85 characters).")
+    theme: str = Field(description="Visual color theme: cyber_terminal, bull_emerald, bear_crimson, royal_fintech, saffron_market, institutional_ivory, copper_industrial")
+    bgMotif: str = Field(description="Animated background style: grid_pulse, orbit_rings, data_stream, dot_matrix, diagonal_beams")
+    headerStyle: str = Field(description="Header style: editorial_badge, ticker_bar, minimal")
+    description: str = Field(description="Detailed YouTube video description with summary, sources, and disclaimer.")
+    hashtags: List[str] = Field(description="4-6 relevant financial hashtags.")
+    source_urls: List[str] = Field(description="List of source URLs for attribution.")
+    disclaimer: str = Field(default="This content is for informational purposes only and is not financial advice.", description="Financial disclaimer.")
+    scenes: List[LongSceneItem] = Field(description="5 to 7 varied scenes telling the complete story in detail without repeating layouts.")
+
 
 class GeminiService:
     def __init__(self):
@@ -46,9 +127,8 @@ class GeminiService:
         return None
 
     def get_keys(self) -> List[str]:
-        # 1. Gather all configured keys
         all_keys = {}
-        
+
         db_key = self.get_db_key()
         if db_key:
             all_keys["db_key"] = db_key
@@ -58,8 +138,7 @@ class GeminiService:
             all_keys["backup_1"] = self.backup_key
         if self.backup_key_2:
             all_keys["backup_2"] = self.backup_key_2
-            
-        # 2. Check if a specific active key ID has been selected in settings
+
         active_id = "default"
         try:
             supabase = get_supabase_client()
@@ -68,18 +147,27 @@ class GeminiService:
                 active_id = res.data[0]["value"]
         except Exception as e:
             print(f"GeminiService: Failed to fetch active key selection: {e}")
-            
-        # 3. Sort keys putting the selected one at index 0
+
         keys = []
         if active_id in all_keys and all_keys[active_id]:
             keys.append(all_keys[active_id])
-            
-        # Add remaining keys for robust fallback rotation
-        for k_id, k_val in all_keys.items():
+
+        for _, k_val in all_keys.items():
             if k_val and k_val not in keys:
                 keys.append(k_val)
-                
+
         return keys
+
+    def _get_active_provider(self) -> str:
+        active_id = "default"
+        try:
+            supabase = get_supabase_client()
+            res = supabase.table("settings").select("value").eq("key", "active_gemini_key_id").execute()
+            if res.data:
+                active_id = res.data[0]["value"]
+        except Exception:
+            pass
+        return active_id
 
     def test_key(self, api_key: str) -> bool:
         try:
@@ -91,29 +179,27 @@ class GeminiService:
             print(f"Gemini key test failed: {e}")
             return False
 
-    def call_ollama(self, prompt: str, schema_class: Any) -> Any:
+    def call_ollama(self, prompt: str, schema_class: Any, temperature: float = 0.2, num_predict: int = 2048, timeout: float = 220.0) -> Any:
         import httpx
         url = "http://localhost:11434/api/chat"
-        
-        schema_fields = schema_class.__fields__
+
+        schema_fields = schema_class.model_fields if hasattr(schema_class, "model_fields") else schema_class.__fields__
         schema_desc = {k: v.description for k, v in schema_fields.items()}
-        
+
         system_prompt = f"""
         You are a helpful AI assistant. You must output JSON that exactly conforms to the following schema structure:
         Fields: {list(schema_fields.keys())}
         Field descriptions: {json.dumps(schema_desc)}
-        
+
         Return ONLY a raw JSON object. Do not wrap the JSON in Markdown backticks or include any explanation.
         """
-        
-        # Auto-detect running Ollama models (fall back to qwen2.5:7b if not checked)
+
         target_model = "qwen2.5:7b"
         try:
-            res = httpx.get("http://localhost:11434/api/tags", timeout=1.0)
+            res = httpx.get("http://localhost:11434/api/tags", timeout=1.5)
             if res.status_code == 200:
                 installed_models = [m["name"] for m in res.json().get("models", [])]
                 if installed_models:
-                    # Select the first model matching qwen or llama, else first available
                     found = False
                     for m in installed_models:
                         if "qwen" in m or "llama" in m:
@@ -134,54 +220,53 @@ class GeminiService:
             "format": "json",
             "stream": False,
             "options": {
-                "temperature": 0.2
+                "temperature": temperature,
+                "num_predict": num_predict
             }
         }
-        
-        print(f"GeminiService: Connecting to local Ollama (model: {target_model})...")
-        response = httpx.post(url, json=payload, timeout=180.0)
+
+        print(f"GeminiService: Connecting to local Ollama (model: {target_model}, num_predict: {num_predict})...")
+        response = httpx.post(url, json=payload, timeout=timeout)
         if response.status_code != 200:
             raise ValueError(f"Ollama returned status {response.status_code}: {response.text}")
-            
+
         res_json = response.json()
         message_content = res_json["message"]["content"]
-        
-        parsed_data = json.loads(message_content)
-        
-        # Fill defaults for missing fields to avoid pydantic schema validation errors
-        for field_name, field in schema_class.__fields__.items():
+
+        # Clean markdown fences if any model still outputs them
+        cleaned = message_content.strip()
+        if cleaned.startswith("```"):
+            cleaned = cleaned.strip("`").lstrip("json").strip()
+
+        parsed_data = json.loads(cleaned)
+
+        # Fill defaults for missing top-level fields
+        for field_name, field in schema_fields.items():
             if field_name not in parsed_data:
-                if field.annotation == bool:
+                ann = field.annotation
+                if ann == bool:
                     parsed_data[field_name] = False
-                elif field.annotation == int:
+                elif ann == int:
                     parsed_data[field_name] = 0
-                elif field.annotation == str:
+                elif ann == str:
                     parsed_data[field_name] = "N/A"
-                elif getattr(field.annotation, "__origin__", None) == list:
+                elif getattr(ann, "__origin__", None) == list:
                     parsed_data[field_name] = []
-                    
+
         return schema_class(**parsed_data)
 
     def evaluate_article(self, article: dict) -> NewsEvaluation:
-        # Check active selection
-        active_id = "default"
-        try:
-            supabase = get_supabase_client()
-            res = supabase.table("settings").select("value").eq("key", "active_gemini_key_id").execute()
-            if res.data:
-                active_id = res.data[0]["value"]
-        except Exception:
-            pass
+        active_id = self._get_active_provider()
 
         prompt = f"""
         Analyze the following article for selection in a daily Indian Stock Market video.
-        
+
         Article Details:
         Title: {article.get('title')}
         Description: {article.get('description')}
         Source: {article.get('source')}
         Content: {article.get('raw_content')}
-        
+
         Strict Rules:
         1. Reject (selected=false) if the topic is NOT directly about the Indian stock/financial market.
         2. Reject if the news is about USA, Forex (unless direct Rupee impact), Crypto (Bitcoin), Sports, Bollywood, or International politics with no direct Indian market impact.
@@ -209,24 +294,20 @@ class GeminiService:
             except Exception as e:
                 print(f"GeminiService: Key failed or rate limited during evaluate: {e}. Trying backup key...")
                 last_err = e
-        
+
         raise last_err
 
-    def generate_script(self, article: dict) -> ScriptOutput:
-        # Check active selection
-        active_id = "default"
-        try:
-            supabase = get_supabase_client()
-            res = supabase.table("settings").select("value").eq("key", "active_gemini_key_id").execute()
-            if res.data:
-                active_id = res.data[0]["value"]
-        except Exception:
-            pass
+    def generate_script(self, article: dict, target_duration_sec: int = 55) -> ScriptOutput:
+        active_id = self._get_active_provider()
+
+        target_duration_sec = max(15, min(180, int(target_duration_sec)))
+        min_words = max(35, int(target_duration_sec * 2.1))
+        max_words = max(min_words + 20, int(target_duration_sec * 2.45))
 
         prompt = f"""
         You are the lead content writer for a professional Indian financial news channel.
-        Create a 30-60 second YouTube Shorts script based ONLY on the supplied source news article below.
-        
+        Create a crisp YouTube Short narration script (~{target_duration_sec} seconds) based ONLY on the supplied source news article below.
+
         Source News Article:
         Title: {article.get('title')}
         Description: {article.get('description')}
@@ -235,14 +316,14 @@ class GeminiService:
 
         Strict Writing Rules:
         1. Use ONLY the supplied source information. Do NOT invent prices, dates, percentages, company statements, market movements, or statistics.
-        2. Keep the script length between 120 and 150 words (perfect for 40-55 seconds narration).
+        2. Keep the script length strictly between {min_words} and {max_words} words (target duration: ~{target_duration_sec} seconds).
         3. Use a clear Hook -> What happened -> Why it matters -> Market/Stock impact -> What to watch structure.
-        4. NEVER give direct investment advice (e.g. do NOT say 'Buy this stock' or 'Sell now'). Use phrases like 'could affect', 'investors are watching', 'potential impact'.
+        4. NEVER give direct investment advice (do NOT say 'Buy' or 'Sell'). Use 'could affect', 'investors are watching', 'potential impact'.
         5. Provide source urls and a professional disclaimer.
         """
 
         if active_id == "ollama":
-            script_data = self.call_ollama(prompt, ScriptOutput)
+            script_data = self.call_ollama(prompt, ScriptOutput, temperature=0.3, num_predict=1600)
             if not script_data.source_urls:
                 script_data.source_urls = [article.get("url")]
             return script_data
@@ -267,5 +348,199 @@ class GeminiService:
             except Exception as e:
                 print(f"GeminiService: Key failed or rate limited during script generation: {e}. Trying backup key...")
                 last_err = e
-                
+
+        raise last_err
+
+    def _get_recent_style_history(self) -> Dict[str, str]:
+        """Retrieve last used theme/motif/opener so consecutive videos don't repeat the same look."""
+        try:
+            supabase = get_supabase_client()
+            res = supabase.table("settings").select("value").eq("key", "last_long_video_style").execute()
+            if res.data and res.data[0].get("value"):
+                return json.loads(res.data[0]["value"])
+        except Exception:
+            pass
+        return {}
+
+    def _save_style_history(self, theme: str, motif: str, opener_layout: str):
+        try:
+            supabase = get_supabase_client()
+            supabase.table("settings").upsert({
+                "key": "last_long_video_style",
+                "value": json.dumps({
+                    "theme": theme,
+                    "bgMotif": motif,
+                    "openerLayout": opener_layout
+                }),
+                "is_encrypted": False
+            }).execute()
+        except Exception:
+            pass
+
+    def _normalize_long_script(self, data: LongScriptOutput, article: dict, last_meta: Dict[str, str]) -> LongScriptOutput:
+        """Ensure visual diversity, non-empty layout data, and anti-repetition across runs."""
+        last_theme = last_meta.get("theme", "")
+        last_motif = last_meta.get("bgMotif", "")
+        last_opener = last_meta.get("openerLayout", "")
+
+        if data.theme not in AVAILABLE_THEMES or data.theme == last_theme:
+            candidates = [t for t in AVAILABLE_THEMES if t != last_theme]
+            data.theme = random.choice(candidates)
+
+        if data.bgMotif not in AVAILABLE_MOTIFS or data.bgMotif == last_motif:
+            candidates = [m for m in AVAILABLE_MOTIFS if m != last_motif]
+            data.bgMotif = random.choice(candidates)
+
+        if data.headerStyle not in AVAILABLE_HEADERS:
+            data.headerStyle = random.choice(AVAILABLE_HEADERS)
+
+        if not data.source_urls:
+            data.source_urls = [article.get("url", "")]
+
+        # Ensure opener does not reuse last video's opening template
+        if data.scenes and data.scenes[0].layout == last_opener:
+            fresh_openers = [l for l in OPENER_LAYOUTS if l != last_opener]
+            data.scenes[0].layout = random.choice(fresh_openers)
+
+        # Ensure consecutive scenes don't share identical layout and every scene has valid props
+        prev_layout = ""
+        for idx, sc in enumerate(data.scenes):
+            sc.id = sc.id or f"scene_{idx + 1}"
+            if sc.layout not in AVAILABLE_LAYOUTS:
+                sc.layout = AVAILABLE_LAYOUTS[idx % len(AVAILABLE_LAYOUTS)]
+            if sc.layout == prev_layout:
+                alts = [l for l in AVAILABLE_LAYOUTS if l != prev_layout and l != "takeaway_checklist"]
+                sc.layout = random.choice(alts)
+
+            if sc.variant not in ("left", "right", "center"):
+                sc.variant = "right" if idx % 2 == 1 else "left"
+
+            if not sc.bullets:
+                sc.bullets = [sc.subtitle or sc.headline]
+
+            # Repair missing layout-specific arrays gracefully
+            if sc.layout == "hero_stat" and sc.heroNumber is None:
+                sc.heroNumber = 100
+                sc.heroSuffix = sc.heroSuffix or "%"
+                sc.heroLabel = sc.heroLabel or "KEY METRIC"
+            elif sc.layout == "kpi_grid" and not sc.metrics:
+                sc.metrics = [
+                    {"label": f"INSIGHT 0{i+1}", "value": b, "icon": sc.icon or "bar-chart", "positive": True}
+                    for i, b in enumerate(sc.bullets[:4])
+                ]
+            elif sc.layout in ("cascade_flow", "timeline_steps") and not sc.steps:
+                sc.steps = [
+                    {"title": f"Step {i+1}", "detail": b, "icon": sc.icon or "layers"}
+                    for i, b in enumerate(sc.bullets[:4])
+                ]
+            elif sc.layout == "bar_comparison" and not sc.bars:
+                sc.bars = [
+                    {"label": b[:28], "value": 85 - i * 18, "displayValue": f"Factor {i+1}", "highlight": i == 0}
+                    for i, b in enumerate(sc.bullets[:4])
+                ]
+            elif sc.layout == "trend_curve" and len(sc.curvePoints) < 3:
+                sc.curvePoints = [35, 42, 40, 56, 68, 79]
+                sc.curveLabels = ["P1", "P2", "P3", "P4", "P5", "Now"]
+            elif sc.layout == "split_versus" and (not sc.leftCol or not sc.rightCol):
+                half = max(1, len(sc.bullets) // 2)
+                sc.leftCol = sc.leftCol or {
+                    "title": "Market Catalysts",
+                    "points": sc.bullets[:half] or ["Positive sector trigger"],
+                    "tone": "positive",
+                    "icon": "trending-up"
+                }
+                sc.rightCol = sc.rightCol or {
+                    "title": "Watch Points & Risks",
+                    "points": sc.bullets[half:] or ["Monitor valuation & volume"],
+                    "tone": "negative",
+                    "icon": "alert"
+                }
+
+            prev_layout = sc.layout
+
+        self._save_style_history(data.theme, data.bgMotif, data.scenes[0].layout if data.scenes else "")
+        return data
+
+    def generate_long_script(self, article: dict, target_duration_sec: int = 150) -> LongScriptOutput:
+        """Generate a multi-scene, 2-3 minute landscape motion-graphics storyboard & script."""
+        active_id = self._get_active_provider()
+        last_meta = self._get_recent_style_history()
+
+        target_duration_sec = max(30, min(180, int(target_duration_sec)))
+        num_scenes = max(4, min(7, round(target_duration_sec / 26)))
+        total_words = max(90, int(target_duration_sec * 2.35))
+        words_per_scene = max(25, int(total_words / num_scenes))
+
+        avoid_note = ""
+        if last_meta:
+            avoid_note = (
+                f"\nIMPORTANT VARIETY RULE: The previous video opened with layout '{last_meta.get('openerLayout', '')}', "
+                f"theme '{last_meta.get('theme', '')}', and motif '{last_meta.get('bgMotif', '')}'. "
+                "You MUST choose a DIFFERENT opening scene layout, DIFFERENT theme, and DIFFERENT bgMotif for this story so every video looks fresh and unique!"
+            )
+
+        prompt = f"""
+        You are the Executive Producer & Scriptwriter for a high-retention Indian Stock Market YouTube Explainer channel (16:9 widescreen motion-graphics style, NO faces, NO stock photos — pure animated vector graphics, charts, numbers, timelines, and icons).
+
+        Design a {num_scenes}-scene animated explainer video (~{target_duration_sec} seconds total, roughly {total_words} spoken words total, ~{words_per_scene} words per scene's `narration`) based ONLY on the factual details below.
+
+        Source Article:
+        Title: {article.get('title')}
+        Source: {article.get('source')}
+        URL: {article.get('url')}
+        Full Context:
+        {article.get('raw_content')}
+        {avoid_note}
+
+        Available Themes (pick one fitting the story's mood):
+        {', '.join(AVAILABLE_THEMES)}
+        Available Background Motifs:
+        {', '.join(AVAILABLE_MOTIFS)}
+        Available Header Styles:
+        {', '.join(AVAILABLE_HEADERS)}
+        Available Scene Layouts (NEVER use the same layout twice in a row; creatively vary the structure and opener based on the story):
+        - hero_stat: Big animated number counter + bullets (provide heroNumber, heroPrefix, heroSuffix, heroLabel, bullets)
+        - breaking_ticker: Radar broadcast HUD + 3-4 live brief bullets (provide bullets)
+        - split_versus: 2-column comparison e.g. Bulls vs Bears / Impact vs Risk (provide leftCol & rightCol with title, points, tone)
+        - cascade_flow: 3-4 connected cause-to-effect nodes (provide steps: [{{title, detail, icon}}])
+        - timeline_steps: Progressive 3-4 stage timeline (provide steps: [{{title, detail, icon}}])
+        - kpi_grid: 3-4 metric cards with deltas & icons (provide metrics: [{{label, value, delta, positive, icon}}])
+        - bar_comparison: Animated comparison bars (provide bars: [{{label, value, displayValue, highlight}}])
+        - trend_curve: Animated trend line chart + bullets (provide curvePoints: [nums], curveLabels: [labels], bullets)
+        - deep_dive_cards: Spotlight insight quote + numbered breakdown cards (provide quoteText, bullets)
+        - takeaway_checklist: Final watch-points & channel subscribe CTA (best for final scene, provide 3-4 bullets)
+
+        Strict Rules:
+        1. Use ONLY facts present in the Source Article / Full Context. Do NOT fabricate prices, percentages, or statements.
+        2. Write natural, engaging spoken English narration for each scene (~{words_per_scene} words per scene) suitable for Indian investors.
+        3. NEVER give direct Buy/Sell financial advice. Use analytical phrasing ('investors are watching', 'could influence margins', 'analysts point out').
+        4. Keep on-screen text concise (headlines 5-9 words, bullets under 10 words) so the screen looks crisp and clean like a modern fintech motion-graphics documentary.
+        """
+
+        if active_id == "ollama":
+            raw_out = self.call_ollama(prompt, LongScriptOutput, temperature=0.45, num_predict=3400, timeout=260.0)
+            return self._normalize_long_script(raw_out, article, last_meta)
+
+        keys = self.get_keys()
+        if not keys:
+            raise ValueError("No Gemini API keys are configured.")
+
+        last_err = None
+        for key in keys:
+            try:
+                genai.configure(api_key=key)
+                model = genai.GenerativeModel(
+                    self.model_name,
+                    generation_config={"response_mime_type": "application/json", "response_schema": LongScriptOutput}
+                )
+                response = model.generate_content(prompt)
+                data = json.loads(response.text)
+                if not data.get("source_urls"):
+                    data["source_urls"] = [article.get("url")]
+                out = LongScriptOutput(**data)
+                return self._normalize_long_script(out, article, last_meta)
+            except Exception as e:
+                print(f"GeminiService: Key failed or rate limited during long script generation: {e}. Trying backup key...")
+                last_err = e
+
         raise last_err

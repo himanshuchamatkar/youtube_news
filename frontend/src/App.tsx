@@ -173,6 +173,9 @@ function App() {
   const [settingsForm, setSettingsForm] = useState({
     daily_video_time: '11:00 AM',
     videos_per_day: 1,
+    video_format: 'short' as 'short' | 'long',
+    short_max_duration: 60,
+    long_max_duration: 150,
     target_duration: '30-60 sec',
     language: 'English',
     youtube_privacy: 'public',
@@ -539,10 +542,16 @@ function App() {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
+      const vf = data.video_format === 'long' ? 'long' : 'short';
+      const sDur = parseInt(data.short_max_duration || '60', 10);
+      const lDur = parseInt(data.long_max_duration || '150', 10);
       setSettingsForm({
         daily_video_time: data.daily_video_time || '11:00 AM',
         videos_per_day: parseInt(data.videos_per_day || '1'),
-        target_duration: data.target_duration || '30-60 sec',
+        video_format: vf,
+        short_max_duration: isNaN(sDur) ? 60 : sDur,
+        long_max_duration: isNaN(lDur) ? 150 : lDur,
+        target_duration: data.target_duration || (vf === 'long' ? `${Math.max(30, lDur - 30)}-${lDur} sec` : `${Math.max(15, sDur - 20)}-${sDur} sec`),
         language: data.language || 'English',
         youtube_privacy: data.youtube_privacy || 'public',
         minimum_news_score: parseInt(data.minimum_news_score || '70'),
@@ -864,7 +873,19 @@ function App() {
                 <p className="text-sm text-finance-textMuted mt-1">Status cards, general analytics, and manual automation trigger.</p>
               </div>
               
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center gap-3">
+                {/* Active Video Format Badge (links to Settings) */}
+                <button
+                  onClick={() => setActiveTab('settings')}
+                  title="Change video format or duration in System Settings"
+                  className="px-3.5 py-2 rounded-xl bg-finance-card/80 border border-yellow-500/20 hover:border-finance-accent/50 text-xs font-bold text-white flex items-center gap-2 transition-all"
+                >
+                  <Video className="w-4 h-4 text-finance-accent" />
+                  {settingsForm.video_format === 'long'
+                    ? `Landscape 16:9 • Max ${settingsForm.long_max_duration}s`
+                    : `Short 9:16 • Max ${settingsForm.short_max_duration}s`}
+                </button>
+
                 {/* Production / Test Mode Toggle Switch */}
                 <div className="flex items-center bg-finance-card/80 p-1 rounded-xl border border-yellow-500/10 shrink-0">
                   <button 
@@ -1616,18 +1637,26 @@ function App() {
                       )}
                     </div>
 
-                    {selectedJob.status === 'COMPLETED' && selectedJob.youtube_video_id && (
+                    {selectedJob.status === 'COMPLETED' && (selectedJob.youtube_video_id || selectedJob.youtube_url) && (
                       <div className="mt-4 border-t border-yellow-500/10 pt-4 space-y-3">
                         <h4 className="text-xs font-bold text-finance-accent uppercase tracking-wider">
-                          {selectedJob.is_test ? 'Test Video Preview (Unlisted/Private)' : 'Published Video Player'}
+                          {selectedJob.is_test ? 'Test Video Preview (Unlisted/Private)' : 'Generated Video Player'}
                         </h4>
                         <div className="flex flex-col sm:flex-row gap-4 items-start">
-                          <iframe 
-                            src={`https://www.youtube.com/embed/${selectedJob.youtube_video_id}`}
-                            className="w-full max-w-[160px] aspect-[9/16] bg-black rounded-xl border border-yellow-500/15 shadow-lg shadow-black/40"
-                            allowFullScreen
-                            title="YouTube Shorts Preview"
-                          />
+                          {String(selectedJob.youtube_video_id || '').startsWith('local') || String(selectedJob.youtube_url || '').startsWith('/api/') ? (
+                            <video
+                              src={`${API_BASE}/api/jobs/${selectedJob.id}/video`}
+                              controls
+                              className="w-full max-w-md aspect-video bg-black rounded-xl border border-yellow-500/15 shadow-lg shadow-black/40"
+                            />
+                          ) : (
+                            <iframe 
+                              src={`https://www.youtube.com/embed/${selectedJob.youtube_video_id}`}
+                              className="w-full max-w-[280px] aspect-video bg-black rounded-xl border border-yellow-500/15 shadow-lg shadow-black/40"
+                              allowFullScreen
+                              title="YouTube Video Preview"
+                            />
+                          )}
                           <div className="space-y-3">
                             <p className="text-xs text-finance-textMuted max-w-xs leading-normal">
                               {selectedJob.is_test 
@@ -1800,15 +1829,154 @@ function App() {
                     </div>
                   </div>
 
+                  {/* Video Format & Size Selector */}
+                  <div className="space-y-3 p-4 rounded-xl bg-finance-dark/45 border border-yellow-500/15">
+                    <label className="block text-[10px] font-bold text-finance-accent uppercase tracking-wider">
+                      Video Type & Aspect Ratio
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSettingsForm(prev => ({
+                          ...prev,
+                          video_format: 'short',
+                          target_duration: `${Math.max(15, prev.short_max_duration - 20)}-${prev.short_max_duration} sec`
+                        }))}
+                        className={`p-3 rounded-xl border text-left transition-all ${
+                          settingsForm.video_format === 'short'
+                            ? 'bg-finance-accent/15 border-finance-accent text-white shadow-md'
+                            : 'bg-finance-dark/50 border-zinc-800 text-finance-textMuted hover:border-zinc-700'
+                        }`}
+                      >
+                        <div className="font-bold text-xs flex items-center justify-between">
+                          <span>YouTube Short (Vertical)</span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/30">9:16</span>
+                        </div>
+                        <p className="text-[10px] opacity-80 mt-1">1080 × 1920 vertical Shorts format</p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSettingsForm(prev => ({
+                          ...prev,
+                          video_format: 'long',
+                          target_duration: `${Math.max(30, prev.long_max_duration - 30)}-${prev.long_max_duration} sec`
+                        }))}
+                        className={`p-3 rounded-xl border text-left transition-all ${
+                          settingsForm.video_format === 'long'
+                            ? 'bg-finance-accent/15 border-finance-accent text-white shadow-md'
+                            : 'bg-finance-dark/50 border-zinc-800 text-finance-textMuted hover:border-zinc-700'
+                        }`}
+                      >
+                        <div className="font-bold text-xs flex items-center justify-between">
+                          <span>Long Video (Full Landscape)</span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/30">16:9</span>
+                        </div>
+                        <p className="text-[10px] opacity-80 mt-1">1920 × 1080 animated motion-graphics</p>
+                      </button>
+                    </div>
+
+                    {/* Dual Duration Limits (0 - 3 min / 180s) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                      <div>
+                        <div className="flex justify-between items-center mb-1.5">
+                          <label className="text-[10px] font-bold text-finance-text uppercase tracking-wider">
+                            Short Max Limit (0–3m)
+                          </label>
+                          <span className="text-[11px] font-mono font-bold text-finance-accent">
+                            {settingsForm.short_max_duration}s ({(settingsForm.short_max_duration / 60).toFixed(1)}m)
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min={15}
+                            max={180}
+                            step={5}
+                            value={settingsForm.short_max_duration}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value, 10) || 60;
+                              setSettingsForm(prev => ({
+                                ...prev,
+                                short_max_duration: val,
+                                ...(prev.video_format === 'short' ? { target_duration: `${Math.max(15, val - 20)}-${val} sec` } : {})
+                              }));
+                            }}
+                            className="flex-1 accent-yellow-500 cursor-pointer"
+                          />
+                          <input
+                            type="number"
+                            min={15}
+                            max={180}
+                            value={settingsForm.short_max_duration}
+                            onChange={(e) => {
+                              const val = Math.max(15, Math.min(180, parseInt(e.target.value, 10) || 60));
+                              setSettingsForm(prev => ({
+                                ...prev,
+                                short_max_duration: val,
+                                ...(prev.video_format === 'short' ? { target_duration: `${Math.max(15, val - 20)}-${val} sec` } : {})
+                              }));
+                            }}
+                            className="w-16 px-2 py-1 bg-finance-dark/70 border border-yellow-500/20 rounded-lg text-white text-xs font-mono text-center"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex justify-between items-center mb-1.5">
+                          <label className="text-[10px] font-bold text-finance-text uppercase tracking-wider">
+                            Long Max Limit (0–3m)
+                          </label>
+                          <span className="text-[11px] font-mono font-bold text-finance-accent">
+                            {settingsForm.long_max_duration}s ({(settingsForm.long_max_duration / 60).toFixed(1)}m)
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min={30}
+                            max={180}
+                            step={10}
+                            value={settingsForm.long_max_duration}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value, 10) || 150;
+                              setSettingsForm(prev => ({
+                                ...prev,
+                                long_max_duration: val,
+                                ...(prev.video_format === 'long' ? { target_duration: `${Math.max(30, val - 30)}-${val} sec` } : {})
+                              }));
+                            }}
+                            className="flex-1 accent-yellow-500 cursor-pointer"
+                          />
+                          <input
+                            type="number"
+                            min={30}
+                            max={180}
+                            value={settingsForm.long_max_duration}
+                            onChange={(e) => {
+                              const val = Math.max(30, Math.min(180, parseInt(e.target.value, 10) || 150));
+                              setSettingsForm(prev => ({
+                                ...prev,
+                                long_max_duration: val,
+                                ...(prev.video_format === 'long' ? { target_duration: `${Math.max(30, val - 30)}-${val} sec` } : {})
+                              }));
+                            }}
+                            className="w-16 px-2 py-1 bg-finance-dark/70 border border-yellow-500/20 rounded-lg text-white text-xs font-mono text-center"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-[10px] font-bold text-finance-text uppercase tracking-wider mb-2">Target Duration</label>
+                      <label className="block text-[10px] font-bold text-finance-text uppercase tracking-wider mb-2">Active Target Window</label>
                       <input 
                         type="text" 
                         value={settingsForm.target_duration}
                         onChange={(e) => setSettingsForm(prev => ({ ...prev, target_duration: e.target.value }))}
                         className="w-full px-4 py-2 bg-finance-dark/50 border border-yellow-500/15 rounded-xl text-white outline-none focus:border-finance-accent/40 text-sm"
-                        placeholder="30-60 sec"
+                        placeholder="30-60 sec or 120-150 sec"
                       />
                     </div>
                     <div>

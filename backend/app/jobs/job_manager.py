@@ -133,6 +133,32 @@ class JobManager:
         
         try:
             print(f"JobManager: Starting pipeline execution for Job {job_id} (Test Mode: {is_test})...")
+
+            # Load pipeline runtime settings
+            cfg_map = {}
+            try:
+                cfg_res = supabase.table("settings").select("key, value").execute()
+                for row in (cfg_res.data or []):
+                    cfg_map[row["key"]] = row["value"]
+            except Exception:
+                pass
+
+            video_format = str(cfg_map.get("video_format", "short")).lower().strip()
+            if video_format not in ("short", "long"):
+                video_format = "short"
+
+            try:
+                short_max_dur = max(15, min(180, int(cfg_map.get("short_max_duration", 60))))
+            except Exception:
+                short_max_dur = 60
+            try:
+                long_max_dur = max(30, min(180, int(cfg_map.get("long_max_duration", 150))))
+            except Exception:
+                long_max_dur = 150
+
+            target_max_dur = long_max_dur if video_format == "long" else short_max_dur
+            voice_name = cfg_map.get("default_tts_voice", "en-IN-Wavenet-C")
+            print(f"JobManager: Mode={video_format.upper()} | MaxDuration={target_max_dur}s | Voice={voice_name}")
             
             def check_cancellation():
                 if job_id in self.cancelled_jobs:
@@ -277,48 +303,124 @@ class JobManager:
                 duration=s2_dur
             )
 
+            # Enrich winner article body for detailed 2-3 minute landscape videos
+            if video_format == "long" or target_max_dur > 75:
+                loop_enrich = asyncio.new_event_loop()
+                asyncio.set_event_loop(loop_enrich)
+                try:
+                    loop_enrich.run_until_complete(
+                        self.news_engine.enrich_article_content(winner_article, related_articles=articles)
+                    )
+                except Exception as enr_err:
+                    print(f"JobManager: Article enrichment warning: {enr_err}")
+                finally:
+                    loop_enrich.close()
+
             check_cancellation()
             # --- STAGE 3: SCRIPT GENERATING ---
-            self.update_job_progress(supabase, job_id, "SCRIPTING", 35, "Generating narration script")
+            self.update_job_progress(supabase, job_id, "SCRIPTING", 35, f"Generating {video_format} narration script (~{target_max_dur}s)")
             s3_start = time.time()
-            
-            try:
-                script_data = self.gemini.generate_script(winner_article)
-            except Exception as script_err:
-                print(f"JobManager: Failed to generate script via Gemini: {script_err}. Using template fallback.")
+
+            long_script_data = None
+            if video_format == "long":
+                try:
+                    long_script_data = self.gemini.generate_long_script(winner_article, target_duration_sec=target_max_dur)
+                except Exception as long_err:
+                    print(f"JobManager: Long script AI failed ({long_err}). Building multi-scene fallback...")
+                    from backend.app.services.gemini_service import LongScriptOutput, LongSceneItem
+                    clean_title = winner_article["title"].split(" | ")[0][:75]
+                    desc = winner_article.get("description") or "Latest Indian stock market development."
+                    long_script_data = LongScriptOutput(
+                        title=f"{clean_title} | Market Deep Dive",
+                        theme="cyber_terminal",
+                        bgMotif="grid_pulse",
+                        headerStyle="editorial_badge",
+                        description=f"Market Deep Dive: {winner_article['title']}\n\nDisclaimer: For informational purposes only.",
+                        hashtags=["IndianStockMarket", "Nifty50", "Sensex", "FinanceAnalysis"],
+                        source_urls=[winner_article["url"]],
+                        scenes=[
+                            LongSceneItem(
+                                id="scene_1", layout="breaking_ticker", badge="Market Alert",
+                                headline=clean_title, subtitle="Full Market Breakdown", icon="alert",
+                                narration=f"Big update from the Indian markets today. {clean_title}. {desc}",
+                                bullets=[clean_title[:48], f"Sector: {winner_evaluation.sector}", "Institutional watch active"],
+                            ),
+                            LongSceneItem(
+                                id="scene_2", layout="cascade_flow", badge="Impact Chain",
+                                headline="How This Impacts The Sector", icon="layers",
+                                narration="Investors and analysts are carefully tracking how this announcement ripples across sector peers, trading volumes, and near-term quarterly earnings expectations.",
+                                steps=[
+                                    {"title": "Primary Trigger", "detail": clean_title[:60], "icon": "zap"},
+                                    {"title": "Sector Ripple", "detail": f"Peers in {winner_evaluation.sector} in focus", "icon": "layers"},
+                                    {"title": "Investor Watch", "detail": "Monitor price volume & guidance", "icon": "trending-up"},
+                                ],
+                            ),
+                            LongSceneItem(
+                                id="scene_3", layout="split_versus", badge="Outlook",
+                                headline="Opportunities vs Key Risks", icon="target",
+                                narration="On the opportunity side, strong fundamentals could support sentiment. On the risk side, broader market volatility and valuations remain key factors to monitor closely.",
+                                leftCol={"title": "Key Catalysts", "points": ["Earnings momentum", "Sector tailwinds"], "tone": "positive", "icon": "trending-up"},
+                                rightCol={"title": "Watch Points", "points": ["Market volatility", "Margin pressure"], "tone": "negative", "icon": "alert"},
+                            ),
+                            LongSceneItem(
+                                id="scene_4", layout="takeaway_checklist", badge="Takeaways",
+                                headline="What Investors Are Watching Next", icon="check",
+                                narration="Keep an eye on official exchange filings and upcoming volume trends. Please like, share, and subscribe for daily data-backed Indian stock market insights.",
+                                bullets=["Track official NSE/BSE filings", "Watch institutional volumes", "Stay disciplined with risk"],
+                            ),
+                        ],
+                    )
+                    long_script_data = self.gemini._normalize_long_script(long_script_data, winner_article, {})
+
+                combined_narration = "\n\n".join(sc.narration for sc in long_script_data.scenes)
                 from backend.app.services.gemini_service import ScriptOutput
-                title = winner_article["title"]
-                clean_title = title.split(" | ")[0]
-                if len(clean_title) > 65:
-                    clean_title = clean_title[:62] + "..."
-                
-                desc_text = winner_article.get("description") or "Latest stock news update."
-                if len(desc_text) > 120:
-                    desc_text = desc_text[:117] + "..."
-                    
                 script_data = ScriptOutput(
-                    title=f"{clean_title} | Indian Stock Market Today",
-                    hook=f"Major update from the Indian stock market today: {clean_title}!",
-                    script=(
-                        f"Here is a critical stock market update. {clean_title}. "
-                        f"{desc_text} "
-                        "Investors are closely watching the market reaction tomorrow morning as trading begins. "
-                        "For more daily updates, like, share, and subscribe to our channel."
-                    ),
-                    description=f"Market Update: {winner_article['title']}\n\nDisclaimer: This content is for informational purposes only and is not financial advice.",
-                    hashtags=["StockMarket", "India", "FinanceNews", "NSE"],
-                    source_urls=[winner_article["url"]],
-                    disclaimer="This content is for informational purposes only and is not financial advice."
+                    title=long_script_data.title,
+                    hook=long_script_data.scenes[0].headline if long_script_data.scenes else long_script_data.title,
+                    script=combined_narration,
+                    description=long_script_data.description,
+                    hashtags=long_script_data.hashtags,
+                    source_urls=long_script_data.source_urls,
+                    disclaimer=long_script_data.disclaimer,
                 )
-            
-            # Force the last line to be the common CTA line
-            cta_end = " Please like, share, and subscribe!"
-            if not script_data.script.strip().endswith(("subscribe!", "subscribe.")):
-                script_data.script = script_data.script.strip()
-                if script_data.script.endswith((".", "!", "?")):
-                    script_data.script += cta_end
-                else:
-                    script_data.script += "." + cta_end
+            else:
+                try:
+                    script_data = self.gemini.generate_script(winner_article, target_duration_sec=target_max_dur)
+                except Exception as script_err:
+                    print(f"JobManager: Failed to generate script via Gemini: {script_err}. Using template fallback.")
+                    from backend.app.services.gemini_service import ScriptOutput
+                    title = winner_article["title"]
+                    clean_title = title.split(" | ")[0]
+                    if len(clean_title) > 65:
+                        clean_title = clean_title[:62] + "..."
+                    
+                    desc_text = winner_article.get("description") or "Latest stock news update."
+                    if len(desc_text) > 120:
+                        desc_text = desc_text[:117] + "..."
+                        
+                    script_data = ScriptOutput(
+                        title=f"{clean_title} | Indian Stock Market Today",
+                        hook=f"Major update from the Indian stock market today: {clean_title}!",
+                        script=(
+                            f"Here is a critical stock market update. {clean_title}. "
+                            f"{desc_text} "
+                            "Investors are closely watching the market reaction tomorrow morning as trading begins. "
+                            "For more daily updates, like, share, and subscribe to our channel."
+                        ),
+                        description=f"Market Update: {winner_article['title']}\n\nDisclaimer: This content is for informational purposes only and is not financial advice.",
+                        hashtags=["StockMarket", "India", "FinanceNews", "NSE"],
+                        source_urls=[winner_article["url"]],
+                        disclaimer="This content is for informational purposes only and is not financial advice."
+                    )
+                
+                # Force the last line to be the common CTA line for Shorts
+                cta_end = " Please like, share, and subscribe!"
+                if not script_data.script.strip().endswith(("subscribe!", "subscribe.")):
+                    script_data.script = script_data.script.strip()
+                    if script_data.script.endswith((".", "!", "?")):
+                        script_data.script += cta_end
+                    else:
+                        script_data.script += "." + cta_end
             
             if winner_article.get("id"):
                 supabase.table("scripts").insert({
@@ -331,17 +433,11 @@ class JobManager:
                 }).execute()
             
             s3_dur = time.time() - s3_start
-            self.log_stage(supabase, job_id, "SCRIPTING", "SUCCESS", f"Generated Short script. Title: '{script_data.title}'", duration=s3_dur)
+            style_note = f" | Theme: {long_script_data.theme}" if long_script_data else ""
+            self.log_stage(supabase, job_id, "SCRIPTING", "SUCCESS", f"Generated {video_format} script. Title: '{script_data.title}'{style_note}", duration=s3_dur)
 
             check_cancellation()
             # --- STAGES 4, 5, 6: AUDIO, VISUALS & RENDERING ---
-            script_dict = {
-                "script": script_data.script,
-                "title": script_data.title,
-                "company": winner_evaluation.company,
-                "sector": winner_evaluation.sector
-            }
-
             def on_media_stage(stage: str, status: str, message: str, duration: float = 0.0):
                 progress_weights = {
                     "GENERATING_AUDIO": 45,
@@ -355,9 +451,29 @@ class JobManager:
             loop2 = asyncio.new_event_loop()
             asyncio.set_event_loop(loop2)
             try:
-                rendered_video_path = loop2.run_until_complete(
-                    self.media.generate_video(winner_article, script_dict, job_id, stage_callback=on_media_stage)
-                )
+                if video_format == "long" and long_script_data is not None:
+                    long_dict = long_script_data.model_dump() if hasattr(long_script_data, "model_dump") else long_script_data.dict()
+                    long_dict["company"] = winner_evaluation.company
+                    long_dict["sector"] = winner_evaluation.sector
+                    rendered_video_path = loop2.run_until_complete(
+                        self.media.generate_long_video(
+                            winner_article, long_dict, job_id,
+                            voice_name=voice_name, stage_callback=on_media_stage
+                        )
+                    )
+                else:
+                    script_dict = {
+                        "script": script_data.script,
+                        "title": script_data.title,
+                        "company": winner_evaluation.company,
+                        "sector": winner_evaluation.sector
+                    }
+                    rendered_video_path = loop2.run_until_complete(
+                        self.media.generate_video(
+                            winner_article, script_dict, job_id,
+                            stage_callback=on_media_stage, voice_name=voice_name
+                        )
+                    )
             finally:
                 loop2.close()
 
@@ -370,35 +486,31 @@ class JobManager:
                 raise FileNotFoundError("Rendered video file is missing.")
                 
             v_size = os.path.getsize(rendered_video_path)
-            if v_size < 1024 * 1024:
+            if v_size < 256 * 1024:
                 raise ValueError("Rendered video file size is too small.")
                 
             v_duration = self.media.ffmpeg.get_audio_duration(rendered_video_path)
-            if not (28.0 <= v_duration <= 65.0):
-                raise ValueError(f"Video duration ({v_duration}s) is outside the allowed 30-60 second boundary.")
+            min_allowed = 10.0
+            max_allowed = min(220.0, float(target_max_dur) + 40.0)
+            if not (min_allowed <= v_duration <= max_allowed):
+                raise ValueError(f"Video duration ({v_duration:.1f}s) is outside the configured {min_allowed:.0f}-{max_allowed:.0f}s boundary.")
                 
             s5_dur = time.time() - s5_start
-            self.log_stage(supabase, job_id, "VALIDATING", "SUCCESS", f"Video passed quality checks. Duration: {v_duration:.2f}s | Size: {v_size/1024/1024:.2f}MB", duration=s5_dur)
+            res_label = "1920x1080 Landscape" if video_format == "long" else "1080x1920 Short"
+            self.log_stage(supabase, job_id, "VALIDATING", "SUCCESS", f"{res_label} passed checks. Duration: {v_duration:.2f}s | Size: {v_size/1024/1024:.2f}MB", duration=s5_dur)
 
             check_cancellation()
             # --- STAGE 8: UPLOADING ---
-            privacy = "unlisted" if is_test else "public"
+            configured_privacy = str(cfg_map.get("youtube_privacy", "public")).lower()
+            privacy = "unlisted" if is_test else (configured_privacy if configured_privacy in ("public", "private", "unlisted") else "public")
             title_prefix = "[TEST] " if is_test else ""
             status_str = "test" if is_test else "uploaded"
             
-            # Check if auto_upload is enabled in database settings
-            auto_upload_enabled = True
-            try:
-                res_settings = supabase.table("settings").select("value").eq("key", "auto_upload").execute()
-                if res_settings.data and str(res_settings.data[0].get("value", "")).lower() == "false":
-                    auto_upload_enabled = False
-            except Exception:
-                pass
-
+            auto_upload_enabled = str(cfg_map.get("auto_upload", "true")).lower() != "false"
             has_yt_creds = bool(self.youtube.client_id and self.youtube.client_secret and self.youtube.refresh_token)
 
             if auto_upload_enabled and has_yt_creds:
-                self.update_job_progress(supabase, job_id, "UPLOADING", 90, f"Uploading Short to YouTube ({privacy.capitalize()})")
+                self.update_job_progress(supabase, job_id, "UPLOADING", 90, f"Uploading {video_format.capitalize()} video to YouTube ({privacy.capitalize()})")
                 s6_start = time.time()
                 
                 upload_res = self.youtube.upload_short(
@@ -511,9 +623,11 @@ class JobManager:
             if sys.platform == "win32":
                 subprocess.run(["taskkill", "/F", "/IM", "ffmpeg.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 subprocess.run(["taskkill", "/F", "/IM", "ffprobe.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.run(["taskkill", "/F", "/IM", "chrome-headless-shell.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             else:
                 subprocess.run(["pkill", "-f", "ffmpeg"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 subprocess.run(["pkill", "-f", "ffprobe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.run(["pkill", "-f", "chrome-headless-shell"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             print("JobManager: Terminated active FFmpeg/FFprobe processes.")
         except Exception as kill_err:
             print(f"JobManager: Failed to terminate ffmpeg processes: {kill_err}")

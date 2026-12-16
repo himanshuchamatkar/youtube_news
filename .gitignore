@@ -44,6 +44,9 @@ coverage.xml
 
 # Node files
 node_modules/
+remotion/node_modules/
+remotion/public/audio/
+remotion/props_*.json
 dist/
 build/
 .eslintcache

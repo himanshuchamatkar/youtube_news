@@ -13,6 +13,9 @@ class TokenResponse(BaseModel):
 class SettingsUpdate(BaseModel):
     daily_video_time: str = "11:00 AM"
     videos_per_day: int = 1
+    video_format: str = "short"  # "short" (9:16) or "long" (16:9 landscape)
+    short_max_duration: int = 60  # 15 - 180 seconds
+    long_max_duration: int = 150  # 30 - 180 seconds
     target_duration: str = "30-60 sec"
     language: str = "English"
     youtube_privacy: str = "public"

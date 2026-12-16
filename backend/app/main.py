@@ -50,6 +50,9 @@ async def startup_db_check():
         default_config = {
             "daily_video_time": "11:00 AM",
             "videos_per_day": "1",
+            "video_format": "short",
+            "short_max_duration": "60",
+            "long_max_duration": "150",
             "target_duration": "30-60 sec",
             "language": "English",
             "youtube_privacy": "public",
@@ -153,14 +156,15 @@ def trigger_daily_job(is_test: bool = False, username: str = Depends(verify_toke
 
 @app.get("/api/jobs/{id}/video")
 def download_job_video(id: str):
-    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    video_path = os.path.join(base_dir, "media", "rendered", f"short_{id}.mp4")
-    if os.path.exists(video_path):
-        return FileResponse(
-            video_path,
-            media_type="video/mp4",
-            filename=f"short_{id}.mp4"
-        )
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    for prefix in ("long", "short"):
+        video_path = os.path.join(base_dir, "media", "rendered", f"{prefix}_{id}.mp4")
+        if os.path.exists(video_path):
+            return FileResponse(
+                video_path,
+                media_type="video/mp4",
+                filename=f"{prefix}_{id}.mp4"
+            )
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video file not found or still rendering.")
 
 @app.post("/api/jobs/{id}/cancel")
@@ -272,13 +276,14 @@ def delete_job(id: str, username: str = Depends(verify_token)):
         job_manager.cleanup_temp_files(id)
         
         # Also try to remove rendered video
-        base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-        video_path = os.path.join(base_dir, "media", "rendered", f"short_{id}.mp4")
-        if os.path.exists(video_path):
-            try:
-                os.remove(video_path)
-            except Exception:
-                pass
+        base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        for prefix in ("long", "short"):
+            video_path = os.path.join(base_dir, "media", "rendered", f"{prefix}_{id}.mp4")
+            if os.path.exists(video_path):
+                try:
+                    os.remove(video_path)
+                except Exception:
+                    pass
         
         return {"success": True, "message": f"Job and all associated records deleted.", "deleted_job_id": id}
     except HTTPException:

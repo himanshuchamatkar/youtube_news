@@ -187,3 +187,53 @@ class NewsEngine:
         unique_articles.sort(key=lambda x: x["relevance_score"], reverse=True)
         print(f"News Engine: Found {len(unique_articles)} unique articles above score limit 70.")
         return unique_articles
+
+    async def enrich_article_content(self, article: Dict[str, Any], related_articles: List[Dict[str, Any]] = None) -> str:
+        """Fetch full article body text for detailed 2-3 minute explainers without fabricating facts."""
+        import html as html_lib
+        import httpx
+
+        base_text = self.clean_text(f"{article.get('title', '')}. {article.get('description', '')}")
+        url = (article.get("url") or "").strip()
+        extracted_text = ""
+
+        if url.startswith("http"):
+            try:
+                headers = {
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+                }
+                async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
+                    resp = await client.get(url, headers=headers)
+                    if resp.status_code == 200 and resp.text:
+                        paras = re.findall(r"<p[^>]*>(.*?)</p>", resp.text, re.IGNORECASE | re.DOTALL)
+                        clean_paras = []
+                        for p in paras:
+                            txt = re.sub(r"<[^>]+>", " ", p)
+                            txt = html_lib.unescape(self.clean_text(txt))
+                            if len(txt) >= 45 and not any(skip in txt.lower() for skip in [
+                                "cookie", "subscribe", "newsletter", "all rights reserved",
+                                "sign in", "copyright", "privacy policy", "read also"
+                            ]):
+                                clean_paras.append(txt)
+                        if clean_paras:
+                            extracted_text = "\n".join(clean_paras)[:4500]
+            except Exception as e:
+                print(f"News Engine: Could not fetch full body from {url}: {e}")
+
+        sections = []
+        if extracted_text and len(extracted_text) > len(base_text):
+            sections.append(f"Primary Article Full Text:\n{extracted_text}")
+        else:
+            sections.append(f"Primary Article Summary:\n{base_text}")
+
+        if related_articles and len(extracted_text) < 900:
+            broader = []
+            for rel in related_articles[:4]:
+                if rel.get("url") != url and rel.get("title"):
+                    broader.append(f"- {rel['title']}: {rel.get('description', '')}")
+            if broader:
+                sections.append("Broader Same-Day Market Context:\n" + "\n".join(broader))
+
+        enriched = "\n\n".join(sections)
+        article["raw_content"] = enriched
+        return enriched

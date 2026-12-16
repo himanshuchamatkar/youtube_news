@@ -1,0 +1,270 @@
+import React from 'react';
+import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { BgMotif, HeaderStyle } from '../types';
+import { SANS_FONT, MONO_FONT, ThemePalette } from '../themes';
+import { BackgroundLayer } from './BackgroundLayer';
+import { VectorIcon } from './IconRegistry';
+
+interface SceneShellProps {
+  theme: ThemePalette;
+  bgMotif: BgMotif;
+  headerStyle: HeaderStyle;
+  badge: string;
+  headline: string;
+  subtitle?: string;
+  icon?: string;
+  company?: string;
+  sector?: string;
+  channelName: string;
+  sceneIndex: number;
+  totalScenes: number;
+  children: React.ReactNode;
+}
+
+export const SceneShell: React.FC<SceneShellProps> = ({
+  theme,
+  bgMotif,
+  headerStyle,
+  badge,
+  headline,
+  subtitle,
+  icon = 'trending-up',
+  company,
+  sector,
+  channelName,
+  sceneIndex,
+  totalScenes,
+  children,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const headerEnter = spring({
+    frame,
+    fps,
+    config: { damping: 18, stiffness: 120 },
+  });
+
+  const contentFade = interpolate(frame, [4, 18], [0, 1], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+
+  return (
+    <AbsoluteFill style={{ fontFamily: SANS_FONT, color: theme.textPrimary }}>
+      <BackgroundLayer theme={theme} motif={bgMotif} />
+
+      <div
+        style={{
+          position: 'relative',
+          zIndex: 2,
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          width: '100%',
+          height: '100%',
+          padding: '48px 72px 42px 72px',
+          boxSizing: 'border-box',
+        }}
+      >
+        {/* Top Header */}
+        <div
+          style={{
+            opacity: headerEnter,
+            transform: `translateY(${interpolate(headerEnter, [0, 1], [-18, 0])}px)`,
+          }}
+        >
+          {headerStyle === 'ticker_bar' ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '12px 22px',
+                borderRadius: 14,
+                backgroundColor: theme.surface,
+                border: `1.5px solid ${theme.border}`,
+                marginBottom: 20,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <span
+                  style={{
+                    backgroundColor: theme.accent,
+                    color: theme.isLight ? '#FFFFFF' : '#060A13',
+                    padding: '4px 12px',
+                    borderRadius: 8,
+                    fontFamily: MONO_FONT,
+                    fontSize: 15,
+                    fontWeight: 800,
+                    letterSpacing: 1,
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  {badge}
+                </span>
+                {company && company !== 'N/A' && (
+                  <span style={{ fontFamily: MONO_FONT, fontSize: 16, fontWeight: 700, color: theme.secondaryAccent }}>
+                    {company}
+                  </span>
+                )}
+                {sector && sector !== 'N/A' && (
+                  <span style={{ fontSize: 15, color: theme.textMuted }}>• {sector}</span>
+                )}
+              </div>
+              <span style={{ fontFamily: MONO_FONT, fontSize: 14, fontWeight: 700, color: theme.textMuted }}>
+                {channelName}
+              </span>
+            </div>
+          ) : headerStyle === 'minimal' ? (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div
+                  style={{
+                    width: 10,
+                    height: 10,
+                    borderRadius: '50%',
+                    backgroundColor: theme.accent,
+                    boxShadow: `0 0 12px ${theme.accent}`,
+                  }}
+                />
+                <span
+                  style={{
+                    fontFamily: MONO_FONT,
+                    fontSize: 16,
+                    fontWeight: 800,
+                    letterSpacing: 1.5,
+                    color: theme.accent,
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  {badge}
+                </span>
+              </div>
+              <span style={{ fontFamily: MONO_FONT, fontSize: 14, color: theme.textMuted }}>
+                {sceneIndex + 1} / {totalScenes}
+              </span>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '8px 18px',
+                  borderRadius: 999,
+                  backgroundColor: theme.accentSoft,
+                  border: `1.5px solid ${theme.border}`,
+                }}
+              >
+                <VectorIcon name={icon} size={20} color={theme.accent} />
+                <span
+                  style={{
+                    fontFamily: MONO_FONT,
+                    fontSize: 16,
+                    fontWeight: 800,
+                    color: theme.accent,
+                    letterSpacing: 1,
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  {badge}
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                {company && company !== 'N/A' && (
+                  <span
+                    style={{
+                      fontFamily: MONO_FONT,
+                      fontSize: 15,
+                      fontWeight: 700,
+                      padding: '6px 14px',
+                      borderRadius: 8,
+                      backgroundColor: theme.surface,
+                      border: `1px solid ${theme.border}`,
+                    }}
+                  >
+                    {company}
+                  </span>
+                )}
+                <span style={{ fontFamily: MONO_FONT, fontSize: 14, color: theme.textMuted }}>
+                  {channelName}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <h1
+            style={{
+              margin: 0,
+              fontSize: 48,
+              fontWeight: 800,
+              lineHeight: 1.15,
+              letterSpacing: -0.8,
+              color: theme.textPrimary,
+              maxWidth: 1680,
+            }}
+          >
+            {headline}
+          </h1>
+          {subtitle && (
+            <p
+              style={{
+                margin: '10px 0 0 0',
+                fontSize: 23,
+                fontWeight: 500,
+                color: theme.textMuted,
+                lineHeight: 1.35,
+                maxWidth: 1580,
+              }}
+            >
+              {subtitle}
+            </p>
+          )}
+        </div>
+
+        {/* Main Animated Body */}
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: contentFade,
+            paddingTop: 22,
+            paddingBottom: 18,
+            minHeight: 0,
+          }}
+        >
+          {children}
+        </div>
+
+        {/* Bottom Segmented Progress Bar */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {Array.from({ length: totalScenes }).map((_, idx) => {
+            const active = idx === sceneIndex;
+            const done = idx < sceneIndex;
+            return (
+              <div
+                key={idx}
+                style={{
+                  flex: active ? 2.2 : 1,
+                  height: 7,
+                  borderRadius: 999,
+                  backgroundColor: done
+                    ? theme.accent
+                    : active
+                    ? theme.secondaryAccent
+                    : theme.surfaceAlt,
+                  border: `1px solid ${done || active ? 'transparent' : theme.border}`,
+                  opacity: done || active ? 1 : 0.55,
+                }}
+              />
+            );
+          })}
+        </div>
+      </div>
+    </AbsoluteFill>
+  );
+};

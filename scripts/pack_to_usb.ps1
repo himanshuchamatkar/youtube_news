@@ -36,6 +36,8 @@ $SubDirs = @(
     "media\temp",
     "media\backgrounds",
     "logo",
+    "remotion",
+    "nodejs",
     "ollama",
     "models",
     "ffmpeg",
@@ -79,10 +81,23 @@ Write-Host "`n[2/8] Copying Utility Scripts..." -ForegroundColor Yellow
 Fast-Copy -Source "$SourceDir\scripts" -Destination "$DestDir\scripts" -ExcludeDirs @("__pycache__") -ExcludeFiles @("*.pyc")
 Write-Host "  [OK] Scripts copied." -ForegroundColor Green
 
-# 4. Copy Precompiled Frontend Static Build
-Write-Host "`n[3/8] Copying Precompiled Frontend Static Assets..." -ForegroundColor Yellow
+# 4. Copy Precompiled Frontend Static Build & Remotion Motion Graphics Engine
+Write-Host "`n[3/8] Copying Precompiled Frontend Static Assets & Remotion..." -ForegroundColor Yellow
 Fast-Copy -Source "$SourceDir\frontend\dist" -Destination "$DestDir\frontend\dist"
-Write-Host "  [OK] Frontend assets copied." -ForegroundColor Green
+if (Test-Path "$SourceDir\remotion") {
+    Fast-Copy -Source "$SourceDir\remotion" -Destination "$DestDir\remotion" -ExcludeDirs @("public\audio") -ExcludeFiles @("props_*.json")
+}
+$NodeExe = (Get-Command node -ErrorAction SilentlyContinue).Source
+if ($NodeExe -and (Test-Path $NodeExe)) {
+    $NodeDir = Split-Path $NodeExe -Parent
+    Copy-Item -Path "$NodeDir\node.exe" -Destination "$DestDir\nodejs\node.exe" -Force -ErrorAction SilentlyContinue
+    Copy-Item -Path "$NodeDir\npx*" -Destination "$DestDir\nodejs" -Force -ErrorAction SilentlyContinue
+    Copy-Item -Path "$NodeDir\npm*" -Destination "$DestDir\nodejs" -Force -ErrorAction SilentlyContinue
+    if (Test-Path "$NodeDir\node_modules") {
+        Fast-Copy -Source "$NodeDir\node_modules" -Destination "$DestDir\nodejs\node_modules"
+    }
+}
+Write-Host "  [OK] Frontend & Remotion assets copied." -ForegroundColor Green
 
 # 5. Copy Core Database & Environment Keys
 Write-Host "`n[4/8] Copying Database & Environment Configuration (.env / factory.db)..." -ForegroundColor Yellow
@@ -157,12 +172,16 @@ cd /d "%~dp0"
 set "PYTHONWARNINGS=ignore::FutureWarning"
 
 echo [1/4] Configuring Standalone Environment...
-:: 1. Add Portable FFmpeg to PATH
+:: 1. Add Portable FFmpeg & Node.js to PATH
 if exist "%~dp0ffmpeg\ffmpeg.exe" (
     set "PATH=%~dp0ffmpeg;%PATH%"
     echo   [OK] Portable FFmpeg activated.
 ) else (
     echo   [INFO] Portable FFmpeg not present in folder, checking system PATH.
+)
+if exist "%~dp0nodejs\node.exe" (
+    set "PATH=%~dp0nodejs;%PATH%"
+    echo   [OK] Portable Node.js activated.
 )
 
 :: 2. Configure Portable Python Environment
