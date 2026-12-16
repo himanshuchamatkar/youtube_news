@@ -1391,9 +1391,9 @@ function App() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
               {/* Job history panel */}
-              <div className="lg:col-span-1 glass-panel p-6 rounded-2xl border border-yellow-500/10 space-y-4 max-h-[70vh] overflow-y-auto">
+              <div className="lg:col-span-1 glass-panel p-6 rounded-2xl border border-yellow-500/10 space-y-4 max-h-[78vh] overflow-y-auto">
                 <h3 className="font-bold text-white text-base border-b border-yellow-500/10 pb-3">Pipeline Jobs</h3>
                 <div className="space-y-3">
                   {jobsHistory.map((job) => (
@@ -1449,9 +1449,9 @@ function App() {
               </div>
 
               {/* Progress and Live logs panel */}
-              <div className="lg:col-span-2 glass-panel p-6 rounded-2xl border border-yellow-500/10 flex flex-col justify-between max-h-[70vh]">
+              <div className="lg:col-span-2 glass-panel p-6 rounded-2xl border border-yellow-500/10 flex flex-col max-h-[78vh] overflow-y-auto">
                 {selectedJob ? (
-                  <div className="flex flex-col h-full justify-between">
+                  <div className="flex flex-col space-y-4">
                     <div>
                       <div className="flex justify-between items-start border-b border-yellow-500/10 pb-4 mb-4">
                         <div>
@@ -1519,8 +1519,8 @@ function App() {
                       </div>
 
                       {consoleTab === 'workflow' ? (
-                        <div className="flex-1 flex flex-col justify-between min-h-[380px]">
-                          <div className="space-y-4 relative pl-3 before:absolute before:left-[30px] before:top-2 before:bottom-2 before:w-[2px] before:bg-zinc-800/80 before:border-dashed before:border-zinc-700/60 overflow-y-auto max-h-[360px] pr-1">
+                        <div className="flex flex-col">
+                          <div className="space-y-4 relative pl-3 before:absolute before:left-[30px] before:top-2 before:bottom-2 before:w-[2px] before:bg-zinc-800/80 before:border-dashed before:border-zinc-700/60 overflow-y-auto max-h-[380px] pr-2 pb-2">
                             {/* Node 1: Trigger */}
                             {renderWorkflowNode({
                               name: "Pipeline Trigger",
