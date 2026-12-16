@@ -71,14 +71,14 @@ class ScriptOutput(BaseModel):
 
 
 class LongSceneItem(BaseModel):
-    id: str = Field(description="Unique scene id like 'scene_1', 'scene_2', etc.")
-    layout: str = Field(description="One of: hero_stat, breaking_ticker, split_versus, cascade_flow, timeline_steps, kpi_grid, bar_comparison, trend_curve, deep_dive_cards, takeaway_checklist")
+    id: str = Field(default="", description="Unique scene id like 'scene_1', 'scene_2', etc.")
+    layout: str = Field(default="deep_dive_cards", description="One of: hero_stat, breaking_ticker, split_versus, cascade_flow, timeline_steps, kpi_grid, bar_comparison, trend_curve, deep_dive_cards, takeaway_checklist")
     variant: str = Field(default="left", description="Visual alignment variation: left, right, or center")
-    badge: str = Field(description="Short 2-4 word uppercase pill badge for this scene")
-    headline: str = Field(description="Punchy 5-10 word visual headline for the screen")
+    badge: str = Field(default="Market Update", description="Short 2-4 word uppercase pill badge for this scene")
+    headline: str = Field(default="", description="Punchy 5-10 word visual headline for the screen")
     subtitle: str = Field(default="", description="Short 1-sentence visual subtitle")
     icon: str = Field(default="trending-up", description="Icon name from: trending-up, trending-down, bank, coin, cpu, building, alert, shield, zap, globe, bar-chart, clock, target, factory, layers, briefcase, bell")
-    narration: str = Field(description="Spoken voiceover narration for this scene (~55-85 words). Rich, analytical, factual.")
+    narration: str = Field(default="", description="Spoken voiceover narration for this scene (~55-85 words). Rich, analytical, factual.")
     heroNumber: Optional[float] = Field(default=None, description="Numeric value for hero_stat animated counter")
     heroPrefix: str = Field(default="", description="Prefix like 'Rs ' or '+'")
     heroSuffix: str = Field(default="%", description="Suffix like '%', ' Cr', 'x'")
@@ -179,20 +179,20 @@ class GeminiService:
             print(f"Gemini key test failed: {e}")
             return False
 
-    def call_ollama(self, prompt: str, schema_class: Any, temperature: float = 0.2, num_predict: int = 2048, timeout: float = 220.0) -> Any:
+    def call_ollama(self, prompt: str, schema_class: Any, temperature: float = 0.2, num_predict: int = 1600, timeout: float = 300.0, system_hint: Optional[str] = None) -> Any:
         import httpx
         url = "http://localhost:11434/api/chat"
 
         schema_fields = schema_class.model_fields if hasattr(schema_class, "model_fields") else schema_class.__fields__
         schema_desc = {k: v.description for k, v in schema_fields.items()}
 
-        system_prompt = f"""
-        You are a helpful AI assistant. You must output JSON that exactly conforms to the following schema structure:
-        Fields: {list(schema_fields.keys())}
-        Field descriptions: {json.dumps(schema_desc)}
-
-        Return ONLY a raw JSON object. Do not wrap the JSON in Markdown backticks or include any explanation.
-        """
+        if system_hint:
+            system_prompt = system_hint
+        else:
+            system_prompt = (
+                f"Output ONLY a valid raw JSON object with keys: {list(schema_fields.keys())}. "
+                f"Descriptions: {json.dumps(schema_desc)}"
+            )
 
         target_model = "qwen2.5:7b"
         try:
@@ -221,7 +221,8 @@ class GeminiService:
             "stream": False,
             "options": {
                 "temperature": temperature,
-                "num_predict": num_predict
+                "num_predict": num_predict,
+                "num_ctx": 3072
             }
         }
 
@@ -252,6 +253,15 @@ class GeminiService:
                     parsed_data[field_name] = "N/A"
                 elif getattr(ann, "__origin__", None) == list:
                     parsed_data[field_name] = []
+
+        # Sanitize None values in nested scenes list if present
+        if isinstance(parsed_data.get("scenes"), list):
+            for idx, sc in enumerate(parsed_data["scenes"]):
+                if isinstance(sc, dict):
+                    for sk, sv in list(sc.items()):
+                        if sv is None and sk not in ("heroNumber", "leftCol", "rightCol"):
+                            del sc[sk]
+                    sc.setdefault("id", f"scene_{idx + 1}")
 
         return schema_class(**parsed_data)
 
@@ -406,6 +416,17 @@ class GeminiService:
         prev_layout = ""
         for idx, sc in enumerate(data.scenes):
             sc.id = sc.id or f"scene_{idx + 1}"
+            sc.badge = sc.badge or f"Insight {idx + 1}"
+            sc.headline = sc.headline or (article.get("title", "Market Analysis").split(" | ")[0][:72])
+            if not sc.narration.strip():
+                parts = [sc.headline]
+                if sc.subtitle:
+                    parts.append(sc.subtitle)
+                if sc.bullets:
+                    parts.append(". ".join(sc.bullets))
+                if sc.quoteText:
+                    parts.append(sc.quoteText)
+                sc.narration = ". ".join(p.strip().rstrip(".") for p in parts if p) + "."
             if sc.layout not in AVAILABLE_LAYOUTS:
                 sc.layout = AVAILABLE_LAYOUTS[idx % len(AVAILABLE_LAYOUTS)]
             if sc.layout == prev_layout:
@@ -479,47 +500,40 @@ class GeminiService:
                 "You MUST choose a DIFFERENT opening scene layout, DIFFERENT theme, and DIFFERENT bgMotif for this story so every video looks fresh and unique!"
             )
 
-        prompt = f"""
-        You are the Executive Producer & Scriptwriter for a high-retention Indian Stock Market YouTube Explainer channel (16:9 widescreen motion-graphics style, NO faces, NO stock photos — pure animated vector graphics, charts, numbers, timelines, and icons).
+        content_snippet = str(article.get('raw_content') or article.get('description') or '')[:2200]
+        prompt = f"""Design a {num_scenes}-scene animated 16:9 stock explainer (~{target_duration_sec}s, ~{total_words} spoken words total, ~{words_per_scene} words per scene narration).{avoid_note}
 
-        Design a {num_scenes}-scene animated explainer video (~{target_duration_sec} seconds total, roughly {total_words} spoken words total, ~{words_per_scene} words per scene's `narration`) based ONLY on the factual details below.
+Article: {article.get('title')} ({article.get('source')})
+Facts:
+{content_snippet}
 
-        Source Article:
-        Title: {article.get('title')}
-        Source: {article.get('source')}
-        URL: {article.get('url')}
-        Full Context:
-        {article.get('raw_content')}
-        {avoid_note}
+Themes: {', '.join(AVAILABLE_THEMES)}
+Motifs: {', '.join(AVAILABLE_MOTIFS)}
+Headers: {', '.join(AVAILABLE_HEADERS)}
+Layouts (never repeat consecutively):
+- hero_stat (heroNumber, heroPrefix, heroSuffix, heroLabel, bullets)
+- breaking_ticker (bullets)
+- split_versus (leftCol:{{title,points,tone:'positive',icon}}, rightCol:{{title,points,tone:'negative',icon}})
+- cascade_flow (steps:[{{title,detail,icon}}])
+- timeline_steps (steps:[{{title,detail,icon}}])
+- kpi_grid (metrics:[{{label,value,delta,positive,icon}}])
+- bar_comparison (bars:[{{label,value,displayValue,highlight}}])
+- trend_curve (curvePoints:[nums], curveLabels:[labels], bullets)
+- deep_dive_cards (quoteText, bullets)
+- takeaway_checklist (bullets)
 
-        Available Themes (pick one fitting the story's mood):
-        {', '.join(AVAILABLE_THEMES)}
-        Available Background Motifs:
-        {', '.join(AVAILABLE_MOTIFS)}
-        Available Header Styles:
-        {', '.join(AVAILABLE_HEADERS)}
-        Available Scene Layouts (NEVER use the same layout twice in a row; creatively vary the structure and opener based on the story):
-        - hero_stat: Big animated number counter + bullets (provide heroNumber, heroPrefix, heroSuffix, heroLabel, bullets)
-        - breaking_ticker: Radar broadcast HUD + 3-4 live brief bullets (provide bullets)
-        - split_versus: 2-column comparison e.g. Bulls vs Bears / Impact vs Risk (provide leftCol & rightCol with title, points, tone)
-        - cascade_flow: 3-4 connected cause-to-effect nodes (provide steps: [{{title, detail, icon}}])
-        - timeline_steps: Progressive 3-4 stage timeline (provide steps: [{{title, detail, icon}}])
-        - kpi_grid: 3-4 metric cards with deltas & icons (provide metrics: [{{label, value, delta, positive, icon}}])
-        - bar_comparison: Animated comparison bars (provide bars: [{{label, value, displayValue, highlight}}])
-        - trend_curve: Animated trend line chart + bullets (provide curvePoints: [nums], curveLabels: [labels], bullets)
-        - deep_dive_cards: Spotlight insight quote + numbered breakdown cards (provide quoteText, bullets)
-        - takeaway_checklist: Final watch-points & channel subscribe CTA (best for final scene, provide 3-4 bullets)
+Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 words, bullets <9 words. OMIT unused optional keys per scene!"""
 
-        Strict Rules:
-        1. Use ONLY facts present in the Source Article / Full Context. Do NOT fabricate prices, percentages, or statements.
-        2. Write natural, engaging spoken English narration for each scene (~{words_per_scene} words per scene) suitable for Indian investors.
-        3. NEVER give direct Buy/Sell financial advice. Use analytical phrasing ('investors are watching', 'could influence margins', 'analysts point out').
-        4. Keep on-screen text concise (headlines 5-9 words, bullets under 10 words) so the screen looks crisp and clean like a modern fintech motion-graphics documentary.
-        """
+        compact_schema_hint = """Output ONLY raw JSON (omit unused optional keys on each scene):
+{"title":"str","theme":"str","bgMotif":"str","headerStyle":"str","description":"str","hashtags":["str"],"scenes":[{"id":"scene_1","layout":"str","badge":"str","headline":"str","icon":"str","narration":"65-80 word spoken narration","bullets":["short bullet"]}]}"""
 
         if active_id == "ollama":
-            raw_out = self.call_ollama(prompt, LongScriptOutput, temperature=0.45, num_predict=3400, timeout=260.0)
-            return self._normalize_long_script(raw_out, article, last_meta)
+            raw_out = self.call_ollama(prompt, LongScriptOutput, temperature=0.4, num_predict=1350, timeout=360.0, system_hint=compact_schema_hint)
+            raw_out = self._normalize_long_script(raw_out, article, last_meta)
+            cur_words = sum(len(sc.narration.split()) for sc in raw_out.scenes)
+            if cur_words < int(total_words * 0.65):
+                raw_out = self._expand_ollama_narrations(raw_out, article, words_per_scene)
+            return raw_out
 
         keys = self.get_keys()
         if not keys:
@@ -544,3 +558,33 @@ class GeminiService:
                 last_err = e
 
         raise last_err
+
+    def _expand_ollama_narrations(self, script_out: LongScriptOutput, article: dict, words_per_scene: int) -> LongScriptOutput:
+        """If Ollama wrote terse narrations inside the complex storyboard JSON, expand them into full spoken paragraphs."""
+        import httpx
+        try:
+            scene_outline = "\n".join(
+                f"{i + 1}. [{sc.badge}] {sc.headline} - Points: {', '.join(sc.bullets[:3])}"
+                for i, sc in enumerate(script_out.scenes)
+            )
+            prompt = (
+                f"Write rich, factual spoken voiceover narration (~{words_per_scene} words EACH) for these {len(script_out.scenes)} video scenes about:\n"
+                f"Title: {article.get('title')}\nFacts: {str(article.get('raw_content') or article.get('description') or '')[:1400]}\n\n"
+                f"Scenes:\n{scene_outline}\n\n"
+                f"Return ONLY JSON: {{\"narrations\": [\"scene 1 spoken script\", \"scene 2 spoken script\", ...]}}"
+            )
+            r = httpx.post("http://localhost:11434/api/chat", json={
+                "model": "qwen2.5:7b",
+                "messages": [{"role": "user", "content": prompt}],
+                "format": "json",
+                "stream": False,
+                "options": {"temperature": 0.4, "num_predict": 900, "num_ctx": 3072}
+            }, timeout=240.0)
+            if r.status_code == 200:
+                narrs = json.loads(r.json()["message"]["content"]).get("narrations", [])
+                for i, txt in enumerate(narrs):
+                    if i < len(script_out.scenes) and isinstance(txt, str) and len(txt.split()) >= 15:
+                        script_out.scenes[i].narration = txt.strip()
+        except Exception as e:
+            print(f"GeminiService: Narration expansion skipped ({e})")
+        return script_out
