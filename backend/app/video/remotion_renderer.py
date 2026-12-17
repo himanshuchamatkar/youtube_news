@@ -243,7 +243,9 @@ class RemotionRenderer:
                 os.path.abspath(raw_video_path),
                 f"--props={os.path.abspath(props_path)}",
                 "--codec=h264",
-                "--concurrency=4",
+                "--hardware-acceleration=if-possible",
+                "--gl=angle",
+                "--concurrency=2",
             ]
 
             print(f"RemotionRenderer: Running {' '.join(cmd)} in {self.remotion_dir}")
