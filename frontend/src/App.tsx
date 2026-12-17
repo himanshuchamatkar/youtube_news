@@ -1666,6 +1666,7 @@ function App() {
                             />
                           ) : (
                             <iframe 
+                              key={selectedJob.youtube_video_id}
                               src={`https://www.youtube.com/embed/${selectedJob.youtube_video_id}`}
                               className="w-full max-w-[280px] aspect-video bg-black rounded-xl border border-yellow-500/15 shadow-lg shadow-black/40"
                               allowFullScreen

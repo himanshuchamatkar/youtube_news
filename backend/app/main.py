@@ -226,8 +226,15 @@ def get_job_status(id: str, username: str = Depends(verify_token)):
         logs_res = supabase.table("job_logs").select("*").eq("job_id", id).order("timestamp", desc=False).execute()
         job["logs"] = logs_res.data
         
-        # Fetch associated video details if present
-        video_res = supabase.table("videos").select("*").eq("job_id", id).execute()
+        # Fetch the LATEST associated video details (desc order so re-runs show the newest upload)
+        video_res = (
+            supabase.table("videos")
+            .select("*")
+            .eq("job_id", id)
+            .order("published_at", desc=True)
+            .limit(1)
+            .execute()
+        )
         if video_res.data:
             video = video_res.data[0]
             job["youtube_url"] = video["youtube_url"]
