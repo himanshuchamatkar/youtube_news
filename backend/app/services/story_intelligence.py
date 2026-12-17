@@ -268,15 +268,27 @@ class StoryIntelligence:
                     llm_res = None
                     if keys:
                         import google.generativeai as genai
+                        gemini_hint_prompt = (
+                            f"{llm_prompt}\n\n"
+                            'Return ONLY valid JSON: {"category":"STOCK_MARKET|INTERNATIONAL|TECHNOLOGY|GEOPOLITICS|BUSINESS_CORPORATE|CRYPTO|SPORTS|MACRO_ECONOMY",'
+                            '"editorial_tone":"bullish_growth|cautionary_crash|urgent_breaking|diplomatic_map|tech_showcase|investigative_deep|sports_dynamic|crypto_volatile",'
+                            '"storytelling_archetype":"str","primary_subject":"str","summary_what_happened":"str","why_it_happened":"str","who_affected":"str","consequences":"str",'
+                            '"people":["str"],"cities":["str"],"products":["str"],"sports_teams":["str"],"visual_emphasis":["str"],"image_search_queries":["str"]}'
+                        )
                         for k in keys:
                             try:
                                 genai.configure(api_key=k)
                                 m = genai.GenerativeModel(
                                     gemini_service.model_name,
-                                    generation_config={"response_mime_type": "application/json", "response_schema": _LLMStoryHints},
+                                    generation_config={"response_mime_type": "application/json"},
                                 )
-                                resp = m.generate_content(llm_prompt)
-                                llm_res = _LLMStoryHints(**json.loads(resp.text))
+                                resp = m.generate_content(gemini_hint_prompt)
+                                raw_txt = (resp.text or "").strip()
+                                if raw_txt.startswith("```"):
+                                    raw_txt = raw_txt.strip("`")
+                                    if raw_txt.lower().startswith("json"):
+                                        raw_txt = raw_txt[4:].strip()
+                                llm_res = _LLMStoryHints(**json.loads(raw_txt))
                                 break
                             except Exception:
                                 continue

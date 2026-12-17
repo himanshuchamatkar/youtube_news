@@ -417,8 +417,8 @@ class JobManager:
             self.log_stage(
                 supabase,
                 job_id,
-                "VALIDATING",
-                "SUCCESS" if qa_pre.passed else "WARNING",
+                "SCRIPTING",
+                "INFO",
                 f"Pre-render {qa_pre.to_summary()}",
                 duration=0.1,
             )

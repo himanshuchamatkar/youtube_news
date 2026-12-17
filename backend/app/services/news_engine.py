@@ -88,6 +88,15 @@ class NewsEngine:
                 return 0
             relevance_score = min(relevance_score, 30)
         elif scope == "tech_news":
+            # Reject stock-trading / brokerage / share-price articles so pure stock tips never win Tech News
+            stock_tip_terms = [
+                "buy, sell or hold", "share price", "target price", "nifty", "sensex",
+                "bse", "nse", "multibagger", "brokerage", "dividend", "stock recommendation",
+                "stock market crash", "mutual fund", "psu stock"
+            ]
+            if any(st in title for st in stock_tip_terms):
+                return 0
+
             # Reject consumer shopping lists / gift guides / accessory reviews so industry news ranks on top
             consumer_fluff = [
                 "gift guide", "on-sale", "on sale", "best deals", "black friday", "cyber monday",
@@ -107,10 +116,11 @@ class NewsEngine:
                 "android", "ios", "developer", "data center", "datacenter", "benchmark",
                 "antitrust", "acquisition", "regulation", "server", "chipmaker"
             ]
-            tech_hits = sum(1 for kw in tech_terms if re.search(r'\b' + re.escape(kw) + r'\b', combined))
-            if tech_hits == 0 and article.get("sector") != "TECHNOLOGY":
+            # Evaluate on title + concise summary snippet so long HTML RSS footers don't bloat scores
+            concise_text = f"{title} {desc[:320]}"
+            tech_hits = sum(1 for kw in tech_terms if re.search(r'\b' + re.escape(kw) + r'\b', concise_text))
+            if article.get("sector") != "TECHNOLOGY" and tech_hits < 2:
                 return 0
-            # Require at least one concrete tech-industry keyword so generic lifestyle pieces don't hit 100
             if tech_hits == 0:
                 return 55
             relevance_score = min(14 + tech_hits * 7, 36)

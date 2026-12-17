@@ -645,10 +645,15 @@ Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 
                 genai.configure(api_key=key)
                 model = genai.GenerativeModel(
                     self.model_name,
-                    generation_config={"response_mime_type": "application/json", "response_schema": LongScriptOutput}
+                    generation_config={"response_mime_type": "application/json"}
                 )
-                response = model.generate_content(prompt)
-                data = json.loads(response.text)
+                response = model.generate_content(f"{prompt}\n\n{compact_schema_hint}\nReturn ONLY raw JSON.")
+                raw_txt = (response.text or "").strip()
+                if raw_txt.startswith("```"):
+                    raw_txt = raw_txt.strip("`")
+                    if raw_txt.lower().startswith("json"):
+                        raw_txt = raw_txt[4:].strip()
+                data = json.loads(raw_txt)
                 if not data.get("source_urls"):
                     data["source_urls"] = [article.get("url")]
                 out = LongScriptOutput(**data)
@@ -699,10 +704,11 @@ Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 
     def _select_theme_for_story(self, category: str, editorial_tone: str, last_theme: str) -> str:
         prefs = CATEGORY_STYLE_PREFERENCES.get(category, CATEGORY_STYLE_PREFERENCES["BUSINESS_CORPORATE"])
         candidates = list(prefs["themes"])
-        if editorial_tone == "cautionary_crash" and "bear_crimson" in candidates:
-            ordered = ["bear_crimson"] + [t for t in candidates if t != "bear_crimson"]
-        elif editorial_tone == "bullish_growth" and "bull_emerald" in candidates:
+        if editorial_tone == "bullish_growth":
+            candidates = [t for t in candidates if t != "bear_crimson"] or ["bull_emerald", "cyber_terminal"]
             ordered = ["bull_emerald"] + [t for t in candidates if t != "bull_emerald"]
+        elif editorial_tone == "cautionary_crash" and "bear_crimson" in candidates:
+            ordered = ["bear_crimson"] + [t for t in candidates if t != "bear_crimson"]
         else:
             ordered = candidates
         for t in ordered:
@@ -1013,15 +1019,24 @@ STRICT JOURNALISM RULES:
                 return self._build_contextual_fallback_storyboard(article, analysis, staged_assets, target_duration_sec, last_meta)
 
             last_err = None
+            gemini_json_prompt = f"""{prompt}
+
+{compact_schema_hint}
+Return ONLY valid raw JSON matching that exact schema (no markdown code fences)."""
             for key in keys:
                 try:
                     genai.configure(api_key=key)
                     model = genai.GenerativeModel(
                         self.model_name,
-                        generation_config={"response_mime_type": "application/json", "response_schema": LongScriptOutput},
+                        generation_config={"response_mime_type": "application/json"},
                     )
-                    response = model.generate_content(prompt)
-                    data = json.loads(response.text)
+                    response = model.generate_content(gemini_json_prompt)
+                    raw_txt = (response.text or "").strip()
+                    if raw_txt.startswith("```"):
+                        raw_txt = raw_txt.strip("`")
+                        if raw_txt.lower().startswith("json"):
+                            raw_txt = raw_txt[4:].strip()
+                    data = json.loads(raw_txt)
                     if not data.get("source_urls"):
                         data["source_urls"] = [article.get("url")]
                     out = LongScriptOutput(**data)
