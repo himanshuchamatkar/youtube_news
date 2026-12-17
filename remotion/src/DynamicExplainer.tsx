@@ -18,6 +18,8 @@ import { EntitySpotlightScene } from './scenes/EntitySpotlightScene';
 import { TechShowcaseScene } from './scenes/TechShowcaseScene';
 import { DocumentaryFrameScene } from './scenes/DocumentaryFrameScene';
 import { ScoreboardStatsScene } from './scenes/ScoreboardStatsScene';
+import { VideoBrollScene } from './scenes/VideoBrollScene';
+import { SketchExplainerScene } from './scenes/SketchExplainerScene';
 
 const renderSceneBody = (scene: SceneData, themeId: VideoProps['theme'], disclaimer: string) => {
   const theme = THEMES[themeId] || THEMES.cyber_terminal;
@@ -53,8 +55,12 @@ const renderSceneBody = (scene: SceneData, themeId: VideoProps['theme'], disclai
       return <DocumentaryFrameScene scene={scene} theme={theme} />;
     case 'scoreboard_stats':
       return <ScoreboardStatsScene scene={scene} theme={theme} />;
+    case 'video_broll':
+      return <VideoBrollScene scene={scene} theme={theme} />;
+    case 'sketch_explainer':
+      return <SketchExplainerScene scene={scene} theme={theme} />;
     default:
-      return <DeepDiveCardsScene scene={scene} theme={theme} />;
+      return <SketchExplainerScene scene={scene} theme={theme} />;
   }
 };
 
@@ -92,11 +98,12 @@ export const DynamicExplainer: React.FC<VideoProps> = (props) => {
               sector={props.sector}
               channelName={props.channelName}
               headerAssetPath={
-                !['geo_map_route', 'entity_spotlight', 'documentary_frame'].includes(sceneData.layout)
+                !['geo_map_route', 'entity_spotlight', 'documentary_frame', 'video_broll'].includes(sceneData.layout)
                   ? sceneData.assetPath
                   : undefined
               }
               headerAssetLabel={sceneData.assetLabel}
+              narration={sceneData.narration}
               sceneIndex={idx}
               totalScenes={props.manifestScenes.length}
             >

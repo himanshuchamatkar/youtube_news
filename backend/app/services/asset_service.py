@@ -30,7 +30,8 @@ class AssetService:
         self.flags_dir = os.path.join(self.cache_dir, "flags")
         self.logos_dir = os.path.join(self.cache_dir, "logos")
         self.photos_dir = os.path.join(self.cache_dir, "photos")
-        for d in [self.flags_dir, self.logos_dir, self.photos_dir]:
+        self.videos_dir = os.path.join(self.cache_dir, "videos")
+        for d in [self.flags_dir, self.logos_dir, self.photos_dir, self.videos_dir]:
             os.makedirs(d, exist_ok=True)
 
     def _validate_image(self, path: str, min_width: int = 64, min_height: int = 48) -> Optional[Dict[str, Any]]:
@@ -306,16 +307,97 @@ class AssetService:
             print(f"AssetService: Geo map generation failed: {e}")
         return None
 
+    async def search_pexels_video(
+        self,
+        query: str,
+        orientation: str = "landscape",
+        used_urls: Optional[set] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Fetch relevant HD B-roll MP4 video clip from Pexels for dynamic scenes."""
+        api_key = settings.PEXELS_API_KEY
+        if not api_key or not query:
+            return None
+
+        slug = hashlib.md5(f"vid:{query.lower()}:{orientation}".encode()).hexdigest()[:12]
+        dest = os.path.join(self.videos_dir, f"pexels_{slug}.mp4")
+        if os.path.exists(dest) and os.path.getsize(dest) > 50_000:
+            return {
+                "type": "video",
+                "label": query,
+                "local_path": dest,
+                "attribution": "Stock Footage · Pexels",
+                "license": "Pexels License",
+                "is_illustrative": False,
+                "width": 1920 if orientation == "landscape" else 1080,
+                "height": 1080 if orientation == "landscape" else 1920,
+            }
+
+        try:
+            async with httpx.AsyncClient(timeout=18.0, follow_redirects=True) as client:
+                r = await client.get(
+                    "https://api.pexels.com/videos/search",
+                    headers={"Authorization": api_key},
+                    params={"query": query, "orientation": orientation, "per_page": 6, "size": "medium"},
+                )
+                if r.status_code != 200:
+                    return None
+                videos = r.json().get("videos", [])
+                for v in videos:
+                    v_files = v.get("video_files", [])
+                    picked_url = None
+                    picked_dims = (1280, 720)
+                    for vf in v_files:
+                        w = int(vf.get("width") or 0)
+                        h = int(vf.get("height") or 0)
+                        link = vf.get("link") or ""
+                        if not link or (used_urls and link in used_urls):
+                            continue
+                        is_match = (w > h) if orientation == "landscape" else (h > w)
+                        # Prefer lightweight 720p/540p clips for fast download & Remotion decode
+                        if is_match and 540 <= max(w, h) <= 1280:
+                            picked_url = link
+                            picked_dims = (w, h)
+                            break
+                    if not picked_url and v_files:
+                        for vf in v_files:
+                            link = vf.get("link") or ""
+                            if link and (not used_urls or link not in used_urls):
+                                picked_url = link
+                                picked_dims = (int(vf.get("width") or 1280), int(vf.get("height") or 720))
+                                break
+                    if not picked_url:
+                        continue
+                    dl = await client.get(picked_url)
+                    if dl.status_code == 200 and 50_000 <= len(dl.content) <= 18_000_000:
+                        with open(dest, "wb") as f:
+                            f.write(dl.content)
+                        if used_urls is not None:
+                            used_urls.add(picked_url)
+                        return {
+                            "type": "video",
+                            "label": query,
+                            "local_path": dest,
+                            "attribution": "Stock Footage · Pexels",
+                            "license": "Pexels License",
+                            "is_illustrative": False,
+                            "width": picked_dims[0],
+                            "height": picked_dims[1],
+                        }
+        except Exception as e:
+            print(f"AssetService: Pexels video search failed for '{query}': {e}")
+        return None
+
     async def collect_assets_for_story(
         self,
         analysis: StoryAnalysis,
         job_id: str,
         target_orientation: str = "landscape",
     ) -> Dict[str, Any]:
-        """Gather all verified flags, logos, photos, and maps relevant to the analyzed story."""
+        """Gather all verified flags, logos, photos, B-roll MP4s, and maps relevant to the analyzed story."""
         flags: List[Dict[str, Any]] = []
         logos: List[Dict[str, Any]] = []
         photos: List[Dict[str, Any]] = []
+        videos: List[Dict[str, Any]] = []
         geo_map: Optional[Dict[str, Any]] = None
 
         # 1. Country flags
@@ -337,15 +419,46 @@ class AssetService:
             if logo:
                 logos.append(logo)
 
+        # Build diverse story-matched search queries
+        search_pool = list(analysis.image_search_queries or [])
+        category_fallbacks = {
+            "TECHNOLOGY": ["software engineer coding dark screen", "microchip circuit board", "modern data center server"],
+            "STOCK_MARKET": ["stock market chart monitor", "financial district skyline", "corporate boardroom meeting"],
+            "BUSINESS_CORPORATE": ["modern glass corporate building", "business executive presentation", "industrial manufacturing factory"],
+            "INTERNATIONAL": ["diplomatic conference flags", "international shipping port", "global trade hub"],
+            "GEOPOLITICS": ["government parliament building", "world map diplomacy", "diplomatic summit hall"],
+            "CRYPTO": ["blockchain digital network", "cryptocurrency hardware", "financial data screen"],
+            "SPORTS": ["packed sports stadium lights", "athletes championship celebration", "sports scoreboard arena"],
+            "MACRO_ECONOMY": ["central bank architecture", "currency exchange terminal", "shipping cargo economy"],
+        }
+        for fb in category_fallbacks.get(analysis.category, ["newsroom studio monitor"]):
+            if fb not in search_pool:
+                search_pool.append(fb)
+
         # 3. Documentary / context photos (Wikimedia first for authentic entities, Pexels fallback)
-        for q in analysis.image_search_queries[:2]:
+        seen_photo_paths = set()
+        for q in search_pool[:4]:
+            if len(photos) >= 3:
+                break
             photo = await self.search_wikimedia_image(q, min_width=500)
             if not photo:
                 photo = await self.search_pexels_photo(q, orientation=target_orientation)
-            if photo:
+            if photo and photo["local_path"] not in seen_photo_paths:
+                seen_photo_paths.add(photo["local_path"])
                 photos.append(photo)
 
-        # 4. Geographic map if international/geopolitical or multiple countries
+        # 4. Real-time Pexels HD B-roll video clips matched to story topic
+        used_vid_urls = set()
+        seen_vid_paths = set()
+        for q in search_pool[:4]:
+            if len(videos) >= 3:
+                break
+            vid = await self.search_pexels_video(q, orientation=target_orientation, used_urls=used_vid_urls)
+            if vid and vid["local_path"] not in seen_vid_paths:
+                seen_vid_paths.add(vid["local_path"])
+                videos.append(vid)
+
+        # 5. Geographic map if international/geopolitical or multiple countries
         if analysis.countries and (analysis.category in ("INTERNATIONAL", "GEOPOLITICS") or len(analysis.countries) >= 2):
             map_path = os.path.join(self.base_dir, "media", "charts", f"map_{job_id}.png")
             c_dicts = [c.model_dump() if hasattr(c, "model_dump") else c.dict() for c in analysis.countries]
@@ -355,13 +468,14 @@ class AssetService:
             "flags": flags,
             "logos": logos,
             "photos": photos,
+            "videos": videos,
             "geo_map": geo_map,
         }
 
     def stage_assets_for_remotion(self, assets: Dict[str, Any], remotion_public_assets_dir: str, rel_prefix: str) -> Dict[str, Any]:
         """Copy validated local asset files into Remotion public/assets/{job_id}/ and attach relative URLs."""
         os.makedirs(remotion_public_assets_dir, exist_ok=True)
-        staged = {"flags": [], "logos": [], "photos": [], "geo_map": None}
+        staged = {"flags": [], "logos": [], "photos": [], "videos": [], "geo_map": None}
 
         def _copy_item(item: Dict[str, Any], tag: str) -> Dict[str, Any]:
             src = item["local_path"]
@@ -379,6 +493,8 @@ class AssetService:
             staged["logos"].append(_copy_item(lg, f"logo_{i}"))
         for i, ph in enumerate(assets.get("photos", [])):
             staged["photos"].append(_copy_item(ph, f"photo_{i}"))
+        for i, vd in enumerate(assets.get("videos", [])):
+            staged["videos"].append(_copy_item(vd, f"video_{i}"))
         if assets.get("geo_map"):
             staged["geo_map"] = _copy_item(assets["geo_map"], "map")
 

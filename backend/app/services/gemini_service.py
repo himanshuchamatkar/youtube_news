@@ -46,14 +46,17 @@ AVAILABLE_LAYOUTS = [
     "tech_showcase",
     "documentary_frame",
     "scoreboard_stats",
+    "video_broll",
+    "sketch_explainer",
 ]
 
 OPENER_LAYOUTS = [
+    "video_broll",
     "hero_stat",
     "breaking_ticker",
     "kpi_grid",
     "trend_curve",
-    "split_versus",
+    "sketch_explainer",
     "deep_dive_cards",
     "geo_map_route",
     "entity_spotlight",
@@ -78,56 +81,56 @@ CATEGORY_STYLE_PREFERENCES: Dict[str, Dict[str, Any]] = {
         "themes": ["bull_emerald", "bear_crimson", "saffron_market", "cyber_terminal"],
         "typography": "terminal_mono",
         "transition": "slide",
-        "preferred_layouts": ["hero_stat", "trend_curve", "kpi_grid", "bar_comparison", "entity_spotlight", "split_versus"],
+        "preferred_layouts": ["video_broll", "hero_stat", "sketch_explainer", "trend_curve", "kpi_grid", "bar_comparison", "entity_spotlight"],
         "disclaimer": "This content is for informational purposes only and is not financial advice.",
     },
     "BUSINESS_CORPORATE": {
         "themes": ["royal_fintech", "institutional_ivory", "copper_industrial", "bull_emerald"],
         "typography": "editorial_serif",
         "transition": "fade",
-        "preferred_layouts": ["entity_spotlight", "kpi_grid", "bar_comparison", "cascade_flow", "deep_dive_cards", "documentary_frame"],
+        "preferred_layouts": ["video_broll", "entity_spotlight", "sketch_explainer", "documentary_frame", "kpi_grid", "bar_comparison", "cascade_flow"],
         "disclaimer": "This report is for informational purposes based on public news sources.",
     },
     "INTERNATIONAL": {
         "themes": ["institutional_ivory", "royal_fintech", "copper_industrial"],
         "typography": "editorial_serif",
         "transition": "fade",
-        "preferred_layouts": ["geo_map_route", "documentary_frame", "timeline_steps", "split_versus", "entity_spotlight"],
+        "preferred_layouts": ["geo_map_route", "video_broll", "documentary_frame", "sketch_explainer", "timeline_steps", "entity_spotlight"],
         "disclaimer": "Documentary visual summary compiled from international news reports.",
     },
     "GEOPOLITICS": {
         "themes": ["bear_crimson", "institutional_ivory", "cyber_terminal"],
         "typography": "editorial_serif",
         "transition": "fade",
-        "preferred_layouts": ["geo_map_route", "timeline_steps", "documentary_frame", "split_versus", "breaking_ticker"],
+        "preferred_layouts": ["geo_map_route", "documentary_frame", "video_broll", "sketch_explainer", "timeline_steps", "breaking_ticker"],
         "disclaimer": "Situation briefing compiled from verified international reports.",
     },
     "TECHNOLOGY": {
         "themes": ["cyber_terminal", "royal_fintech", "institutional_ivory"],
         "typography": "modern_sans",
         "transition": "zoom",
-        "preferred_layouts": ["tech_showcase", "entity_spotlight", "cascade_flow", "kpi_grid", "bar_comparison"],
+        "preferred_layouts": ["video_broll", "tech_showcase", "sketch_explainer", "entity_spotlight", "cascade_flow", "kpi_grid", "bar_comparison"],
         "disclaimer": "Technology reporting based on company announcements and source coverage.",
     },
     "CRYPTO": {
         "themes": ["cyber_terminal", "copper_industrial", "bear_crimson"],
         "typography": "terminal_mono",
         "transition": "slide",
-        "preferred_layouts": ["hero_stat", "trend_curve", "entity_spotlight", "split_versus", "kpi_grid"],
+        "preferred_layouts": ["video_broll", "hero_stat", "sketch_explainer", "trend_curve", "entity_spotlight", "kpi_grid"],
         "disclaimer": "Digital asset coverage is informational only and not investment advice.",
     },
     "SPORTS": {
         "themes": ["bull_emerald", "saffron_market", "royal_fintech"],
         "typography": "modern_sans",
         "transition": "zoom",
-        "preferred_layouts": ["scoreboard_stats", "documentary_frame", "bar_comparison", "timeline_steps", "hero_stat"],
+        "preferred_layouts": ["scoreboard_stats", "video_broll", "documentary_frame", "sketch_explainer", "bar_comparison", "timeline_steps"],
         "disclaimer": "Sports coverage based on official match statistics and news reporting.",
     },
     "MACRO_ECONOMY": {
         "themes": ["institutional_ivory", "royal_fintech", "copper_industrial"],
         "typography": "editorial_serif",
         "transition": "fade",
-        "preferred_layouts": ["trend_curve", "kpi_grid", "geo_map_route", "bar_comparison", "split_versus"],
+        "preferred_layouts": ["video_broll", "trend_curve", "sketch_explainer", "kpi_grid", "geo_map_route", "bar_comparison"],
         "disclaimer": "Macroeconomic analysis based on public policy releases and data.",
     },
 }
@@ -176,12 +179,14 @@ class LongSceneItem(BaseModel):
     leftCol: Optional[Dict[str, Any]] = Field(default=None, description="For split_versus: {title, points: [...], tone: 'positive', icon: 'trending-up'}")
     rightCol: Optional[Dict[str, Any]] = Field(default=None, description="For split_versus: {title, points: [...], tone: 'negative', icon: 'alert'}")
     quoteText: str = Field(default="", description="For deep_dive_cards: concise key analytical takeaway")
-    assetType: str = Field(default="none", description="Visual asset binding: none, flag, logo, photo, geo_map")
+    assetType: str = Field(default="none", description="Visual asset binding: none, flag, logo, photo, video, geo_map")
     assetPath: str = Field(default="", description="Relative Remotion public path e.g. assets/job_id/flag_IN.png")
     assetLabel: str = Field(default="", description="Caption or entity label for the visual asset")
     imageAttribution: str = Field(default="", description="Documentary vs Illustrative attribution label")
     secondaryAssetPath: str = Field(default="", description="Optional second asset e.g. partnering country flag")
     secondaryAssetLabel: str = Field(default="", description="Caption for secondary asset")
+    videoPath: str = Field(default="", description="For video_broll: relative Remotion public MP4 path")
+    sketchTopic: str = Field(default="network_nodes", description="For sketch_explainer: network_nodes, security_shield, supply_chain, market_pulse, ai_brain, chip_circuit, trophy_arc, globe_link")
     deviceSpec: Optional[Dict[str, Any]] = Field(default=None, description="For tech_showcase: {deviceLabel, modelName, highlights:[...]}")
     scoreboard: Optional[Dict[str, Any]] = Field(default=None, description="For scoreboard_stats: {leftName, leftScore, rightName, rightScore, statusLabel}")
     mapSummary: str = Field(default="", description="For geo_map_route: brief geographic route or region subtitle")
@@ -563,19 +568,12 @@ class GeminiService:
                 sc.curvePoints = [35, 42, 40, 56, 68, 79]
                 sc.curveLabels = ["P1", "P2", "P3", "P4", "P5", "Now"]
             elif sc.layout == "split_versus" and (not sc.leftCol or not sc.rightCol):
-                half = max(1, len(sc.bullets) // 2)
-                sc.leftCol = sc.leftCol or {
-                    "title": "Market Catalysts",
-                    "points": sc.bullets[:half] or ["Positive sector trigger"],
-                    "tone": "positive",
-                    "icon": "trending-up"
-                }
-                sc.rightCol = sc.rightCol or {
-                    "title": "Watch Points & Risks",
-                    "points": sc.bullets[half:] or ["Monitor valuation & volume"],
-                    "tone": "negative",
-                    "icon": "alert"
-                }
+                # Convert incomplete split_versus into an animated sketch explainer instead of generic boilerplate labels
+                sc.layout = "sketch_explainer"
+                sc.steps = sc.steps or [
+                    {"title": sc.badge or "Key Mechanism", "detail": b, "icon": sc.icon or "layers"}
+                    for b in (sc.bullets[:3] or [sc.headline])
+                ]
 
             prev_layout = sc.layout
 
@@ -750,15 +748,107 @@ Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 
         flags = [f for f in staged_assets.get("flags", []) if f.get("remotion_file")]
         logos = [l for l in staged_assets.get("logos", []) if l.get("remotion_file")]
         photos = [p for p in staged_assets.get("photos", []) if p.get("remotion_file")]
+        videos = [v for v in staged_assets.get("videos", []) if v.get("remotion_file")]
         geo_map = staged_assets.get("geo_map") if (staged_assets.get("geo_map") or {}).get("remotion_file") else None
 
+        sketch_by_cat = {
+            "TECHNOLOGY": "chip_circuit",
+            "CRYPTO": "network_nodes",
+            "STOCK_MARKET": "market_pulse",
+            "INTERNATIONAL": "globe_link",
+            "GEOPOLITICS": "globe_link",
+            "BUSINESS_CORPORATE": "supply_chain",
+            "SPORTS": "trophy_arc",
+            "MACRO_ECONOMY": "market_pulse",
+        }
+        default_sketch = sketch_by_cat.get(category, "network_nodes")
+        if "security" in (article.get("title") or "").lower() or "cyber" in (article.get("title") or "").lower():
+            default_sketch = "security_shield"
+        elif "ai" in (article.get("title") or "").lower():
+            default_sketch = "ai_brain"
+
+        # Break any scene >28 words (~11s) into crisp 8-11s visual beats in pure Python (0ms LLM cost)
+        expanded_scenes: List[LongSceneItem] = []
+        for sc in data.scenes:
+            words = (sc.narration or "").split()
+            if len(words) > 28:
+                import re
+                sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', sc.narration.strip()) if s.strip()]
+                if len(sentences) >= 2:
+                    mid = max(1, len(sentences) // 2)
+                    part1_txt = " ".join(sentences[:mid])
+                    part2_txt = " ".join(sentences[mid:])
+                else:
+                    half_w = len(words) // 2
+                    part1_txt = " ".join(words[:half_w])
+                    part2_txt = " ".join(words[half_w:])
+
+                sc1 = sc.model_copy(deep=True) if hasattr(sc, "model_copy") else sc.copy(deep=True)
+                sc1.narration = part1_txt
+                sc2 = LongSceneItem(
+                    id=f"{sc.id}_b",
+                    layout="sketch_explainer" if sc1.layout != "sketch_explainer" else "video_broll",
+                    variant="right" if sc1.variant == "left" else "left",
+                    badge=sc.badge,
+                    headline=sc.bullets[1][:64] if len(sc.bullets) > 1 else sc.headline,
+                    subtitle=sc.subtitle,
+                    icon=sc.icon,
+                    narration=part2_txt,
+                    bullets=sc.bullets[-2:] if len(sc.bullets) > 1 else sc.bullets,
+                    steps=sc.steps,
+                    sketchTopic=default_sketch,
+                )
+                expanded_scenes.extend([sc1, sc2])
+            else:
+                expanded_scenes.append(sc)
+
+        for i, sc in enumerate(expanded_scenes):
+            sc.id = f"scene_{i + 1}"
+        data.scenes = expanded_scenes
+
         photo_idx = 0
+        video_idx = 0
         flag_idx = 0
         logo_idx = 0
 
         for idx, sc in enumerate(data.scenes):
             sc.headline = self._strip_cliches(sc.headline) or (article.get("title", "News Briefing").split(" | ")[0][:70])
             sc.narration = self._strip_cliches(sc.narration)
+            sc.sketchTopic = getattr(sc, "sketchTopic", "") or default_sketch
+
+            # Convert generic split_versus labels if left over
+            if sc.layout == "split_versus":
+                l_title = (sc.leftCol or {}).get("title", "")
+                r_title = (sc.rightCol or {}).get("title", "")
+                if "catalyst" in l_title.lower() or "watch point" in r_title.lower():
+                    sc.layout = "sketch_explainer"
+
+            # Guarantee visual variety: weave B-roll videos & animated sketches onto static-heavy slots
+            if sc.layout in ("deep_dive_cards", "breaking_ticker", "takeaway_checklist") and videos and idx % 2 == 0:
+                sc.layout = "video_broll"
+            elif sc.layout in ("deep_dive_cards", "cascade_flow") and idx % 2 == 1:
+                sc.layout = "sketch_explainer"
+
+            if sc.layout == "video_broll":
+                if videos:
+                    vid = videos[video_idx % len(videos)]
+                    video_idx += 1
+                    sc.assetType = "video"
+                    sc.videoPath = vid["remotion_file"]
+                    sc.assetPath = vid["remotion_file"]
+                    sc.assetLabel = vid.get("label", sc.headline)
+                    sc.imageAttribution = vid.get("attribution", "Stock Footage · Pexels")
+                elif photo_idx < len(photos):
+                    sc.layout = "documentary_frame"
+                else:
+                    sc.layout = "sketch_explainer"
+
+            if sc.layout == "sketch_explainer":
+                if not sc.steps:
+                    sc.steps = [
+                        {"title": f"0{k+1}", "detail": b, "icon": sc.icon or "zap"}
+                        for k, b in enumerate((sc.bullets or [sc.headline])[:3])
+                    ]
 
             # Force specific real assets when layout demands them
             if sc.layout == "geo_map_route":
@@ -773,16 +863,25 @@ Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 
                 elif flags:
                     sc.layout = "entity_spotlight"
                 else:
-                    sc.layout = "timeline_steps"
+                    sc.layout = "sketch_explainer"
 
             if sc.layout == "documentary_frame":
-                if photo_idx < len(photos):
-                    ph = photos[photo_idx]
+                if photos:
+                    ph = photos[photo_idx % len(photos)]
                     photo_idx += 1
                     sc.assetType = "photo"
                     sc.assetPath = ph["remotion_file"]
                     sc.assetLabel = ph.get("label", sc.headline)
                     sc.imageAttribution = ph.get("attribution", "Documentary Visual")
+                elif videos:
+                    vid = videos[video_idx % len(videos)]
+                    video_idx += 1
+                    sc.layout = "video_broll"
+                    sc.assetType = "video"
+                    sc.videoPath = vid["remotion_file"]
+                    sc.assetPath = vid["remotion_file"]
+                    sc.assetLabel = vid.get("label", sc.headline)
+                    sc.imageAttribution = vid.get("attribution", "Stock Footage · Pexels")
                 elif geo_map:
                     sc.layout = "geo_map_route"
                     sc.assetType = "geo_map"
@@ -790,7 +889,7 @@ Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 
                     sc.assetLabel = geo_map.get("label", "Regional Map")
                     sc.imageAttribution = geo_map.get("attribution", "Illustrative Map")
                 else:
-                    sc.layout = "deep_dive_cards"
+                    sc.layout = "sketch_explainer"
 
             if sc.layout == "entity_spotlight" and not sc.assetPath:
                 if logo_idx < len(logos):
@@ -872,21 +971,49 @@ Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 
         photos = staged_assets.get("photos", [])
         preferred = list(prefs["preferred_layouts"])
 
-        scenes: List[LongSceneItem] = []
-        raw_sections = [
-            ("WHAT HAPPENED", title, getattr(analysis, "summary_what_happened", "") or article.get("description", "")),
-            ("KEY FIGURES", "Verified Facts & Entities", getattr(analysis, "why_it_happened", "") or f"Reported by {article.get('source', 'major sources')}."),
-            ("WHO IS AFFECTED", getattr(analysis, "who_affected", "Key Stakeholders"), getattr(analysis, "consequences", "Observers are tracking next developments closely.")),
-            ("WHAT COMES NEXT", "Broader Implications", f"Full context from {article.get('source', 'verified reports')}: {getattr(analysis, 'visual_emphasis', '')}"),
+        import re
+        raw_body = str(article.get("raw_content") or article.get("description") or "").strip()
+        raw_sentences = [
+            s.strip() for s in re.split(r'(?<=[.!?])\s+', re.sub(r'\s+', ' ', raw_body))
+            if len(s.split()) >= 6
         ]
-        num_scenes = min(max(3, round(target_duration_sec / 26)), len(raw_sections))
-        for i in range(num_scenes):
-            badge, head, body = raw_sections[i]
+        # Build 6-10 factual non-empty story beats directly from source text & analysis
+        target_beats = max(4, min(9, round(target_duration_sec / 16)))
+        raw_sections = []
+        badges = ["DEVELOPING STORY", "KEY MECHANISM", "TECHNICAL SHIFT", "INDUSTRY IMPACT", "CONTEXT & SCALE", "BROADER OUTLOOK", "KEY FIGURES", "WHO IS AFFECTED", "TAKEAWAY"]
+        if len(raw_sentences) >= 3:
+            chunk_size = max(1, len(raw_sentences) // target_beats)
+            for b_idx in range(target_beats):
+                chunk = raw_sentences[b_idx * chunk_size : (b_idx + 1) * chunk_size]
+                if not chunk and b_idx < len(raw_sentences):
+                    chunk = [raw_sentences[b_idx % len(raw_sentences)]]
+                if not chunk:
+                    continue
+                body = " ".join(chunk)
+                words = body.split()
+                if len(words) > 34:
+                    body = " ".join(words[:34]) + "."
+                head = title if b_idx == 0 else " ".join(words[:7]).rstrip(".,:-")
+                raw_sections.append((badges[b_idx % len(badges)], head, body))
+
+        if len(raw_sections) < 4:
+            raw_sections = [
+                ("WHAT HAPPENED", title, getattr(analysis, "summary_what_happened", "") or article.get("description", "") or title),
+                ("KEY MECHANISM", "Verified Facts & Entities", getattr(analysis, "why_it_happened", "") or f"Reported by {article.get('source', 'major sources')}: {title}."),
+                ("WHO IS AFFECTED", getattr(analysis, "who_affected", "") or f"{category.replace('_', ' ').title()} Sector", getattr(analysis, "consequences", "") or f"Industry participants are tracking {title[:55]} closely."),
+                ("WHAT COMES NEXT", "Broader Implications", f"Key verified highlights from {article.get('source', 'verified reports')}: {', '.join(getattr(analysis, 'visual_emphasis', []) or [title[:50]])}."),
+            ]
+
+        scenes: List[LongSceneItem] = []
+        for i, (badge, head, body) in enumerate(raw_sections[:target_beats]):
             layout = preferred[i % len(preferred)]
             if layout == "geo_map_route" and not geo_map:
-                layout = "entity_spotlight" if (flags or logos) else "timeline_steps"
+                layout = "video_broll" if staged_assets.get("videos") else ("entity_spotlight" if (flags or logos) else "sketch_explainer")
             if layout == "documentary_frame" and not photos:
-                layout = "deep_dive_cards"
+                layout = "video_broll" if staged_assets.get("videos") else "sketch_explainer"
+            bullets = [b.strip() for b in (getattr(analysis, "visual_emphasis", []) or getattr(analysis, "key_numbers", []) or [head])[:3] if b.strip()]
+            if len(bullets) < 2:
+                bullets.append(f"Source: {article.get('source', 'News Desk')}")
             scenes.append(
                 LongSceneItem(
                     id=f"scene_{i + 1}",
@@ -896,7 +1023,7 @@ Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 
                     headline=head[:68],
                     subtitle=f"{article.get('source', 'News Desk')} • {category.replace('_', ' ').title()}",
                     narration=body.strip() or head,
-                    bullets=[b.strip() for b in (getattr(analysis, "key_numbers", []) or [head])[:3] if b.strip()],
+                    bullets=bullets[:3],
                 )
             )
 
@@ -942,13 +1069,15 @@ Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 
 
         target_duration_sec = max(18, min(180, int(target_duration_sec)))
         if video_format == "short":
-            num_scenes = max(3, min(4, round(target_duration_sec / 15)))
+            num_scenes = max(3, min(5, round(target_duration_sec / 14)))
         else:
-            num_scenes = max(4, min(7, round(target_duration_sec / 25)))
+            num_scenes = max(5, min(7, round(target_duration_sec / 22)))
         total_words = max(45, int(target_duration_sec * 2.3))
         words_per_scene = max(18, int(total_words / num_scenes))
 
         available_asset_notes = []
+        if staged_assets.get("videos"):
+            available_asset_notes.append(f"B-roll HD videos ready: {[v.get('label') for v in staged_assets['videos']]}")
         if staged_assets.get("flags"):
             available_asset_notes.append(f"Flags ready: {[f.get('label') for f in staged_assets['flags']]}")
         if staged_assets.get("logos"):
@@ -956,7 +1085,7 @@ Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 
         if staged_assets.get("geo_map"):
             available_asset_notes.append(f"Geographic map ready: {staged_assets['geo_map'].get('label')}")
         if staged_assets.get("photos"):
-            available_asset_notes.append(f"Documentary Wikimedia photos ready: {len(staged_assets['photos'])} photos")
+            available_asset_notes.append(f"Documentary Wikimedia/Pexels photos ready: {len(staged_assets['photos'])} photos")
 
         content_snippet = str(article.get("raw_content") or article.get("description") or "")[:2200]
         preferred_layouts_str = ", ".join(prefs["preferred_layouts"])
@@ -992,8 +1121,8 @@ STRICT JOURNALISM RULES:
 1. Write a fresh, direct journalistic opening tailored to THIS story. NEVER say "Here is a critical stock market update", "Let's break it down", or "Stay tuned for more updates".
 2. Include only verified facts/numbers present in the source. Never invent prices, casualties, percentages, or quotes.
 3. Explain what happened, why it happened (if sourced), who is affected, and concrete consequences.
-4. Choose contextual layouts from: hero_stat, breaking_ticker, split_versus, cascade_flow, timeline_steps, kpi_grid, bar_comparison, trend_curve, deep_dive_cards, takeaway_checklist, geo_map_route, entity_spotlight, tech_showcase, documentary_frame, scoreboard_stats.
-5. Keep headlines 5-8 words, bullets under 9 words, and omit unused optional scene keys."""
+4. Alternate dynamic visual layouts rapidly (~10-12s per scene, NEVER repeat consecutive layouts): video_broll, sketch_explainer, tech_showcase, documentary_frame, geo_map_route, entity_spotlight, hero_stat, kpi_grid, bar_comparison, trend_curve, cascade_flow, timeline_steps, scoreboard_stats.
+5. Keep headlines 5-8 words, bullets under 9 words, and NEVER use generic labels like "Market Catalysts" or "Watch Points". Every heading and metric must belong 100% to this story."""
 
         compact_schema_hint = """Output ONLY valid JSON:
 {"title":"str","theme":"str","bgMotif":"str","headerStyle":"str","typographyStyle":"modern_sans","transitionStyle":"fade","description":"str","hashtags":["#Tag"],"scenes":[{"id":"scene_1","layout":"str","badge":"str","headline":"str","icon":"str","narration":"spoken script matching word target","bullets":["concise fact"]}]}"""
@@ -1030,7 +1159,10 @@ Return ONLY valid raw JSON matching that exact schema (no markdown code fences).
                         self.model_name,
                         generation_config={"response_mime_type": "application/json"},
                     )
-                    response = model.generate_content(gemini_json_prompt)
+                    response = model.generate_content(
+                        gemini_json_prompt,
+                        request_options={"timeout": 55},
+                    )
                     raw_txt = (response.text or "").strip()
                     if raw_txt.startswith("```"):
                         raw_txt = raw_txt.strip("`")
@@ -1045,7 +1177,25 @@ Return ONLY valid raw JSON matching that exact schema (no markdown code fences).
                 except Exception as e:
                     print(f"GeminiService: Key failed in context-aware storyboarder: {e}")
                     last_err = e
-            print(f"GeminiService: All Gemini keys exhausted ({last_err}), using factual contextual fallback.")
+            print(f"GeminiService: All Gemini keys exhausted ({last_err}). Checking local Ollama failover...")
+            try:
+                import httpx
+                if httpx.get("http://localhost:11434/api/tags", timeout=1.5).status_code == 200:
+                    raw_out = self.call_ollama(
+                        prompt,
+                        LongScriptOutput,
+                        temperature=0.45,
+                        num_predict=1350,
+                        timeout=360.0,
+                        system_hint=compact_schema_hint,
+                    )
+                    raw_out = self._normalize_long_script(raw_out, article, last_meta)
+                    cur_words = sum(len(sc.narration.split()) for sc in raw_out.scenes)
+                    if cur_words < int(total_words * 0.65):
+                        raw_out = self._expand_ollama_narrations(raw_out, article, words_per_scene)
+                    return self._attach_story_assets_and_repair(raw_out, article, analysis, staged_assets, last_meta)
+            except Exception as ol_err:
+                print(f"GeminiService: Ollama failover skipped ({ol_err}); using sentence-rich deterministic storyboard.")
         except Exception as e:
             print(f"GeminiService: Storyboard generation error ({e}), using factual contextual fallback.")
 

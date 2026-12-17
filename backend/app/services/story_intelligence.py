@@ -282,7 +282,7 @@ class StoryIntelligence:
                                     gemini_service.model_name,
                                     generation_config={"response_mime_type": "application/json"},
                                 )
-                                resp = m.generate_content(gemini_hint_prompt)
+                                resp = m.generate_content(gemini_hint_prompt, request_options={"timeout": 40})
                                 raw_txt = (resp.text or "").strip()
                                 if raw_txt.startswith("```"):
                                     raw_txt = raw_txt.strip("`")

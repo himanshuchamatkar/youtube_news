@@ -386,7 +386,8 @@ class JobManager:
                     (
                         f"Intelligence: {story_analysis.category} | Tone: {story_analysis.editorial_tone} | "
                         f"Assets: {len(staged_assets['flags'])} flags, {len(staged_assets['logos'])} logos, "
-                        f"{len(staged_assets['photos'])} photos, map={'YES' if staged_assets.get('geo_map') else 'NO'}"
+                        f"{len(staged_assets['photos'])} photos, {len(staged_assets.get('videos', []))} B-roll clips, "
+                        f"map={'YES' if staged_assets.get('geo_map') else 'NO'}"
                     ),
                     duration=0.5,
                 )

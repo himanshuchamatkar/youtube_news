@@ -80,6 +80,8 @@ class QualityAssuranceEngine:
         full_path = os.path.join(self.remotion_public_dir, rel_path.replace("/", os.sep))
         if not os.path.exists(full_path) or os.path.getsize(full_path) < 250:
             return False
+        if full_path.lower().endswith((".mp4", ".webm", ".mov")):
+            return os.path.getsize(full_path) >= 20_000
         try:
             with Image.open(full_path) as im:
                 w, h = im.size

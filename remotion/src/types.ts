@@ -29,7 +29,9 @@ export type LayoutType =
   | 'entity_spotlight'
   | 'tech_showcase'
   | 'documentary_frame'
-  | 'scoreboard_stats';
+  | 'scoreboard_stats'
+  | 'video_broll'
+  | 'sketch_explainer';
 
 export type TypographyStyle = 'modern_sans' | 'editorial_serif' | 'terminal_mono';
 export type TransitionStyle = 'fade' | 'slide' | 'zoom';
@@ -109,6 +111,9 @@ export interface SceneData {
   deviceSpec?: DeviceSpec;
   scoreboard?: ScoreboardInfo;
   mapSummary?: string;
+  videoPath?: string;
+  sketchTopic?: string;
+  narration?: string;
 }
 
 export interface ManifestScene {

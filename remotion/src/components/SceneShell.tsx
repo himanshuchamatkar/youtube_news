@@ -20,6 +20,7 @@ interface SceneShellProps {
   channelName: string;
   headerAssetPath?: string;
   headerAssetLabel?: string;
+  narration?: string;
   sceneIndex: number;
   totalScenes: number;
   children: React.ReactNode;
@@ -40,14 +41,32 @@ export const SceneShell: React.FC<SceneShellProps> = ({
   channelName,
   headerAssetPath,
   headerAssetLabel,
+  narration,
   sceneIndex,
   totalScenes,
   children,
 }) => {
   const frame = useCurrentFrame();
-  const { fps, width, height } = useVideoConfig();
+  const { fps, width, height, durationInFrames } = useVideoConfig();
   const isPortrait = height > width;
   const headingFont = getFontForStyle(typographyStyle);
+
+  // Split spoken narration into live timed chunks synchronized to the current frame
+  const spokenChunks = React.useMemo(() => {
+    const clean = (narration || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    const words = clean.split(' ');
+    const chunkLen = isPortrait ? 8 : 13;
+    const chunks: string[] = [];
+    for (let i = 0; i < words.length; i += chunkLen) {
+      chunks.push(words.slice(i, i + chunkLen).join(' '));
+    }
+    return chunks;
+  }, [narration, isPortrait]);
+
+  const progressRatio = Math.min(0.999, Math.max(0, frame / Math.max(durationInFrames, 1)));
+  const activeChunk =
+    spokenChunks.length > 0 ? spokenChunks[Math.floor(progressRatio * spokenChunks.length)] : '';
 
   const headerEnter = spring({
     frame,
@@ -272,8 +291,50 @@ export const SceneShell: React.FC<SceneShellProps> = ({
           {children}
         </div>
 
-        {/* Bottom Segmented Progress Bar */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        {/* Bottom Live Narration Subtitle & Segmented Scene Progress */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {activeChunk && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 14,
+                padding: isPortrait ? '10px 14px' : '11px 18px',
+                borderRadius: 12,
+                backgroundColor: theme.surface,
+                border: `1px solid ${theme.border}`,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 18 }}>
+                {[0, 1, 2, 3, 4].map((barIdx) => {
+                  const h = 6 + Math.abs(Math.sin(frame * 0.28 + barIdx * 1.1)) * 12;
+                  return (
+                    <div
+                      key={barIdx}
+                      style={{
+                        width: 4,
+                        height: h,
+                        borderRadius: 2,
+                        backgroundColor: theme.accent,
+                      }}
+                    />
+                  );
+                })}
+              </div>
+              <span
+                style={{
+                  fontSize: isPortrait ? 18 : 20,
+                  fontWeight: 700,
+                  color: theme.textPrimary,
+                  letterSpacing: 0.1,
+                }}
+              >
+                {activeChunk}
+              </span>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {Array.from({ length: totalScenes }).map((_, idx) => {
             const active = idx === sceneIndex;
             const done = idx < sceneIndex;
@@ -295,6 +356,7 @@ export const SceneShell: React.FC<SceneShellProps> = ({
               />
             );
           })}
+          </div>
         </div>
       </div>
     </AbsoluteFill>
