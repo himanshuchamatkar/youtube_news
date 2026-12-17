@@ -20,6 +20,7 @@ import { DocumentaryFrameScene } from './scenes/DocumentaryFrameScene';
 import { ScoreboardStatsScene } from './scenes/ScoreboardStatsScene';
 import { VideoBrollScene } from './scenes/VideoBrollScene';
 import { SketchExplainerScene } from './scenes/SketchExplainerScene';
+import { KineticHookScene } from './scenes/KineticHookScene';
 
 const renderSceneBody = (scene: SceneData, themeId: VideoProps['theme'], disclaimer: string) => {
   const theme = THEMES[themeId] || THEMES.cyber_terminal;
@@ -59,6 +60,8 @@ const renderSceneBody = (scene: SceneData, themeId: VideoProps['theme'], disclai
       return <VideoBrollScene scene={scene} theme={theme} />;
     case 'sketch_explainer':
       return <SketchExplainerScene scene={scene} theme={theme} />;
+    case 'kinetic_hook':
+      return <KineticHookScene scene={scene} theme={theme} />;
     default:
       return <SketchExplainerScene scene={scene} theme={theme} />;
   }

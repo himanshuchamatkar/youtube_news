@@ -14,6 +14,7 @@ from backend.app.services.youtube_service import YouTubeService
 from backend.app.services.story_intelligence import StoryIntelligence
 from backend.app.services.asset_service import AssetService
 from backend.app.video.qa_validator import QualityAssuranceEngine
+from backend.app.video.thumbnail_generator import ThumbnailGenerator
 
 class JobManager:
     def __init__(self):
@@ -24,6 +25,7 @@ class JobManager:
         self.story_intel = StoryIntelligence()
         self.asset_service = AssetService()
         self.qa_engine = QualityAssuranceEngine()
+        self.thumb_gen = ThumbnailGenerator()
         self.cancelled_jobs = set()
         self.active_jobs = set()
         self._jobs_lock = threading.Lock()
@@ -462,6 +464,17 @@ class JobManager:
                     self.update_job_progress(supabase, job_id, stage, progress_weights.get(stage, 50), message)
                 self.log_stage(supabase, job_id, stage, status, message, duration=duration)
 
+            # Generate high-CTR custom YouTube thumbnail using story visuals before render cleanup
+            thumb_path = os.path.join(self.media.rendered_dir, f"thumb_{job_id}.jpg")
+            generated_thumb = self.thumb_gen.generate(
+                output_path=thumb_path,
+                title=script_data.title,
+                category=long_script_data.category,
+                editorial_tone=long_script_data.editorialTone,
+                source_name=winner_article.get("source") or "",
+                staged_assets=staged_assets,
+            )
+
             loop2 = asyncio.new_event_loop()
             asyncio.set_event_loop(loop2)
             try:
@@ -531,6 +544,13 @@ class JobManager:
                     tags=script_data.hashtags,
                     privacy_status=privacy
                 )
+
+                if generated_thumb and os.path.exists(generated_thumb):
+                    self.youtube.set_thumbnail(upload_res["video_id"], generated_thumb)
+                    try:
+                        os.remove(generated_thumb)
+                    except Exception:
+                        pass
                 
                 supabase.table("videos").insert({
                     "job_id": job_id,

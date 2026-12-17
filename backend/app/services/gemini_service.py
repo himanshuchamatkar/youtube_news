@@ -48,16 +48,17 @@ AVAILABLE_LAYOUTS = [
     "scoreboard_stats",
     "video_broll",
     "sketch_explainer",
+    "kinetic_hook",
 ]
 
 OPENER_LAYOUTS = [
+    "kinetic_hook",
     "video_broll",
     "hero_stat",
     "breaking_ticker",
     "kpi_grid",
     "trend_curve",
     "sketch_explainer",
-    "deep_dive_cards",
     "geo_map_route",
     "entity_spotlight",
     "tech_showcase",
@@ -190,6 +191,7 @@ class LongSceneItem(BaseModel):
     deviceSpec: Optional[Dict[str, Any]] = Field(default=None, description="For tech_showcase: {deviceLabel, modelName, highlights:[...]}")
     scoreboard: Optional[Dict[str, Any]] = Field(default=None, description="For scoreboard_stats: {leftName, leftScore, rightName, rightScore, statusLabel}")
     mapSummary: str = Field(default="", description="For geo_map_route: brief geographic route or region subtitle")
+    sourceName: str = Field(default="", description="Verified news source attribution displayed on screen")
 
 
 class LongScriptOutput(BaseModel):
@@ -767,38 +769,52 @@ Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 
         elif "ai" in (article.get("title") or "").lower():
             default_sketch = "ai_brain"
 
-        # Break any scene >28 words (~11s) into crisp 8-11s visual beats in pure Python (0ms LLM cost)
+        # Break any scene >22 words (~8s) into fast 5-8s dynamic visual beats (no frozen screens)
         expanded_scenes: List[LongSceneItem] = []
         for sc in data.scenes:
             words = (sc.narration or "").split()
-            if len(words) > 28:
+            if len(words) > 22:
                 import re
                 sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', sc.narration.strip()) if s.strip()]
+                chunks: List[str] = []
                 if len(sentences) >= 2:
-                    mid = max(1, len(sentences) // 2)
-                    part1_txt = " ".join(sentences[:mid])
-                    part2_txt = " ".join(sentences[mid:])
-                else:
-                    half_w = len(words) // 2
-                    part1_txt = " ".join(words[:half_w])
-                    part2_txt = " ".join(words[half_w:])
+                    cur_chunk: List[str] = []
+                    cur_len = 0
+                    for sent in sentences:
+                        sw = len(sent.split())
+                        if cur_len > 0 and cur_len + sw > 22:
+                            chunks.append(" ".join(cur_chunk))
+                            cur_chunk = [sent]
+                            cur_len = sw
+                        else:
+                            cur_chunk.append(sent)
+                            cur_len += sw
+                    if cur_chunk:
+                        chunks.append(" ".join(cur_chunk))
+                if len(chunks) <= 1:
+                    chunks = [" ".join(words[i : i + 19]) for i in range(0, len(words), 19)]
 
-                sc1 = sc.model_copy(deep=True) if hasattr(sc, "model_copy") else sc.copy(deep=True)
-                sc1.narration = part1_txt
-                sc2 = LongSceneItem(
-                    id=f"{sc.id}_b",
-                    layout="sketch_explainer" if sc1.layout != "sketch_explainer" else "video_broll",
-                    variant="right" if sc1.variant == "left" else "left",
-                    badge=sc.badge,
-                    headline=sc.bullets[1][:64] if len(sc.bullets) > 1 else sc.headline,
-                    subtitle=sc.subtitle,
-                    icon=sc.icon,
-                    narration=part2_txt,
-                    bullets=sc.bullets[-2:] if len(sc.bullets) > 1 else sc.bullets,
-                    steps=sc.steps,
-                    sketchTopic=default_sketch,
-                )
-                expanded_scenes.extend([sc1, sc2])
+                for c_idx, c_txt in enumerate(chunks[:3]):
+                    if c_idx == 0:
+                        sc_part = sc.model_copy(deep=True) if hasattr(sc, "model_copy") else sc.copy(deep=True)
+                        sc_part.narration = c_txt
+                        expanded_scenes.append(sc_part)
+                    else:
+                        sub_pool = [l for l in prefs["preferred_layouts"] if l != sc.layout] + ["kinetic_hook", "sketch_explainer"]
+                        picked_sub = random.choice(sub_pool)
+                        sc_sub = LongSceneItem(
+                            id=f"{sc.id}_{c_idx}",
+                            layout=picked_sub,
+                            variant="right" if c_idx % 2 == 1 else "left",
+                            badge=sc.badge,
+                            headline=" ".join((sc.bullets[min(c_idx, len(sc.bullets) - 1)] if sc.bullets else sc.headline).split()[:7]),
+                            icon=sc.icon,
+                            narration=c_txt,
+                            bullets=sc.bullets[:2] if sc.bullets else [sc.headline],
+                            steps=sc.steps,
+                            sketchTopic=default_sketch,
+                        )
+                        expanded_scenes.append(sc_sub)
             else:
                 expanded_scenes.append(sc)
 
@@ -806,28 +822,48 @@ Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 
             sc.id = f"scene_{i + 1}"
         data.scenes = expanded_scenes
 
+        # Unpredictable, story-specific pool of available visual layouts (zero fixed sequence)
+        story_pool = list(prefs["preferred_layouts"]) + ["kinetic_hook"]
+        if videos and "video_broll" not in story_pool:
+            story_pool.append("video_broll")
+        if photos and "documentary_frame" not in story_pool:
+            story_pool.append("documentary_frame")
+        if geo_map and "geo_map_route" not in story_pool:
+            story_pool.append("geo_map_route")
+        if (logos or flags) and "entity_spotlight" not in story_pool:
+            story_pool.append("entity_spotlight")
+
         photo_idx = 0
         video_idx = 0
         flag_idx = 0
         logo_idx = 0
+        prev_layout = ""
+        last_opener = last_meta.get("openerLayout", "")
+        src_name = (article.get("source") or "Verified News").strip()
 
         for idx, sc in enumerate(data.scenes):
-            sc.headline = self._strip_cliches(sc.headline) or (article.get("title", "News Briefing").split(" | ")[0][:70])
+            raw_h = self._strip_cliches(sc.headline) or (article.get("title", "News Briefing").split(" | ")[0][:65])
+            sc.headline = " ".join(raw_h.split()[:8])
             sc.narration = self._strip_cliches(sc.narration)
             sc.sketchTopic = getattr(sc, "sketchTopic", "") or default_sketch
+            sc.sourceName = src_name
+            sc.bullets = [" ".join(str(b).split()[:6]) for b in (sc.bullets or [sc.headline])[:3] if str(b).strip()]
 
-            # Convert generic split_versus labels if left over
             if sc.layout == "split_versus":
                 l_title = (sc.leftCol or {}).get("title", "")
                 r_title = (sc.rightCol or {}).get("title", "")
                 if "catalyst" in l_title.lower() or "watch point" in r_title.lower():
                     sc.layout = "sketch_explainer"
 
-            # Guarantee visual variety: weave B-roll videos & animated sketches onto static-heavy slots
-            if sc.layout in ("deep_dive_cards", "breaking_ticker", "takeaway_checklist") and videos and idx % 2 == 0:
-                sc.layout = "video_broll"
-            elif sc.layout in ("deep_dive_cards", "cascade_flow") and idx % 2 == 1:
-                sc.layout = "sketch_explainer"
+            if idx == 0 and sc.layout == last_opener:
+                fresh = [l for l in story_pool if l != last_opener]
+                if fresh:
+                    sc.layout = random.choice(fresh)
+
+            if sc.layout in ("deep_dive_cards", "breaking_ticker", "takeaway_checklist") or sc.layout == prev_layout:
+                candidates = [l for l in story_pool if l != prev_layout and l not in ("deep_dive_cards", "breaking_ticker")]
+                if candidates:
+                    sc.layout = random.choice(candidates)
 
             if sc.layout == "video_broll":
                 if videos:
@@ -948,7 +984,13 @@ Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 
                         "rightScore": (getattr(analysis, "key_numbers", []) or ["-", "-"])[1] if len(getattr(analysis, "key_numbers", [])) > 1 else "Live",
                         "statusLabel": sc.badge or "MATCH HIGHLIGHTS",
                     }
+            prev_layout = sc.layout
 
+        self._save_style_history(
+            data.theme,
+            data.bgMotif,
+            data.scenes[0].layout if data.scenes else "",
+        )
         return data
 
     def _build_contextual_fallback_storyboard(
@@ -1117,12 +1159,11 @@ Article Title: {article.get('title')} ({article.get('source')})
 Source Facts:
 {content_snippet}
 
-STRICT JOURNALISM RULES:
-1. Write a fresh, direct journalistic opening tailored to THIS story. NEVER say "Here is a critical stock market update", "Let's break it down", or "Stay tuned for more updates".
-2. Include only verified facts/numbers present in the source. Never invent prices, casualties, percentages, or quotes.
-3. Explain what happened, why it happened (if sourced), who is affected, and concrete consequences.
-4. Alternate dynamic visual layouts rapidly (~10-12s per scene, NEVER repeat consecutive layouts): video_broll, sketch_explainer, tech_showcase, documentary_frame, geo_map_route, entity_spotlight, hero_stat, kpi_grid, bar_comparison, trend_curve, cascade_flow, timeline_steps, scoreboard_stats.
-5. Keep headlines 5-8 words, bullets under 9 words, and NEVER use generic labels like "Market Catalysts" or "Watch Points". Every heading and metric must belong 100% to this story."""
+STRICT JOURNALISM & VIEWER RETENTION RULES:
+1. Scene 1 MUST be a 5-second cold-open hook explaining WHY this news impacts viewers/industry right now (bold fact or consequence). Zero greetings or filler.
+2. Explain cause, concrete numbers, affected groups/companies/nations, and end with "what to watch next" — never invent numbers.
+3. Vary the opening style and scene order unpredictably across: kinetic_hook, video_broll, sketch_explainer, tech_showcase, documentary_frame, geo_map_route, entity_spotlight, hero_stat, kpi_grid, bar_comparison, trend_curve, scoreboard_stats.
+4. Keep visual screen text scannable: headlines 4-7 words, bullets 3-6 words MAX, and NEVER use boilerplate labels like "Market Catalysts" or "Watch Points"."""
 
         compact_schema_hint = """Output ONLY valid JSON:
 {"title":"str","theme":"str","bgMotif":"str","headerStyle":"str","typographyStyle":"modern_sans","transitionStyle":"fade","description":"str","hashtags":["#Tag"],"scenes":[{"id":"scene_1","layout":"str","badge":"str","headline":"str","icon":"str","narration":"spoken script matching word target","bullets":["concise fact"]}]}"""

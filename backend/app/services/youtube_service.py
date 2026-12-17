@@ -97,6 +97,21 @@ class YouTubeService:
             print(f"YouTube Service: Video upload failed: {e}")
             raise e
 
+    def set_thumbnail(self, video_id: str, thumbnail_path: str) -> bool:
+        """Upload custom YouTube thumbnail (gracefully ignored if channel lacks custom thumbnail permission)."""
+        if not video_id or not thumbnail_path or not os.path.exists(thumbnail_path):
+            return False
+        try:
+            creds = self._get_credentials()
+            youtube = build("youtube", "v3", credentials=creds)
+            media = MediaFileUpload(thumbnail_path, mimetype="image/jpeg")
+            youtube.thumbnails().set(videoId=video_id, media_body=media).execute()
+            print(f"YouTube Service: Custom thumbnail attached for {video_id}")
+            return True
+        except Exception as e:
+            print(f"YouTube Service: Custom thumbnail skipped ({e})")
+            return False
+
     def fetch_channel_metrics(self) -> Dict[str, Any]:
         # Try official YouTube API first (skip if OAuth token is in cooldown)
         if not self._is_oauth_in_cooldown():

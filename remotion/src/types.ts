@@ -31,7 +31,8 @@ export type LayoutType =
   | 'documentary_frame'
   | 'scoreboard_stats'
   | 'video_broll'
-  | 'sketch_explainer';
+  | 'sketch_explainer'
+  | 'kinetic_hook';
 
 export type TypographyStyle = 'modern_sans' | 'editorial_serif' | 'terminal_mono';
 export type TransitionStyle = 'fade' | 'slide' | 'zoom';
@@ -114,6 +115,7 @@ export interface SceneData {
   videoPath?: string;
   sketchTopic?: string;
   narration?: string;
+  sourceName?: string;
 }
 
 export interface ManifestScene {

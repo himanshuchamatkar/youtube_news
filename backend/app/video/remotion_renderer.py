@@ -148,24 +148,26 @@ class RemotionRenderer:
             import asyncio
             for idx, sc in enumerate(scenes):
                 if idx > 0:
-                    await asyncio.sleep(0.35)
+                    await asyncio.sleep(0.28)
                 scene_id = sc.get("id") or f"scene_{idx + 1}"
                 narration = (sc.get("narration") or sc.get("headline") or "").strip()
                 filename = f"{idx + 1:02d}_{scene_id}.mp3"
                 abs_mp3 = os.path.join(audio_abs_dir, filename)
                 rel_mp3 = f"{audio_rel_dir}/{filename}"
 
+                # Subtle natural pacing contrast: punchy hook (1.07x), clear explanation (1.02x)
+                rate = 1.07 if idx == 0 or sc.get("layout") in ("kinetic_hook", "hero_stat") else 1.02
                 await self.tts.generate_narration(
                     text=narration,
                     output_path=abs_mp3,
                     voice_name=voice_name,
-                    speaking_rate=1.04,
+                    speaking_rate=rate,
                 )
 
                 dur_sec = self._get_mp3_duration(abs_mp3)
                 total_audio_sec += dur_sec
-                # Add ~0.45s breathing room between scenes
-                duration_frames = max(int(round((dur_sec + 0.45) * fps)), 60)
+                # Tight 0.25s breathing room between fast beats so cuts never drag
+                duration_frames = max(int(round((dur_sec + 0.25) * fps)), 45)
 
                 manifest_scenes.append({
                     "id": scene_id,
