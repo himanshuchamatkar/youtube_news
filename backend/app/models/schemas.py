@@ -19,6 +19,7 @@ class SettingsUpdate(BaseModel):
     target_duration: str = "30-60 sec"
     language: str = "English"
     youtube_privacy: str = "public"
+    news_scope: str = "all_categories"  # "all_categories" (multi-domain) or "indian_stocks"
     news_providers: List[str] = ["newsapi", "gnews", "finnhub", "rss"]
     minimum_news_score: int = 70
     auto_upload: bool = True

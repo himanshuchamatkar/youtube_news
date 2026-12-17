@@ -24,7 +24,29 @@ export type LayoutType =
   | 'bar_comparison'
   | 'trend_curve'
   | 'deep_dive_cards'
-  | 'takeaway_checklist';
+  | 'takeaway_checklist'
+  | 'geo_map_route'
+  | 'entity_spotlight'
+  | 'tech_showcase'
+  | 'documentary_frame'
+  | 'scoreboard_stats';
+
+export type TypographyStyle = 'modern_sans' | 'editorial_serif' | 'terminal_mono';
+export type TransitionStyle = 'fade' | 'slide' | 'zoom';
+
+export interface DeviceSpec {
+  deviceLabel: string;
+  modelName: string;
+  highlights: string[];
+}
+
+export interface ScoreboardInfo {
+  leftName: string;
+  leftScore: string;
+  rightName: string;
+  rightScore: string;
+  statusLabel: string;
+}
 
 export type HeaderStyle = 'editorial_badge' | 'ticker_bar' | 'minimal';
 
@@ -78,6 +100,15 @@ export interface SceneData {
   rightCol?: CompareColumn;
   quoteText?: string;
   footerNote?: string;
+  assetType?: string;
+  assetPath?: string;
+  assetLabel?: string;
+  imageAttribution?: string;
+  secondaryAssetPath?: string;
+  secondaryAssetLabel?: string;
+  deviceSpec?: DeviceSpec;
+  scoreboard?: ScoreboardInfo;
+  mapSummary?: string;
 }
 
 export interface ManifestScene {
@@ -96,6 +127,11 @@ export interface VideoProps {
   theme: ThemeId;
   bgMotif: BgMotif;
   headerStyle: HeaderStyle;
+  typographyStyle?: TypographyStyle;
+  transitionStyle?: TransitionStyle;
+  category?: string;
+  width?: number;
+  height?: number;
   disclaimer: string;
   fps: number;
   totalFrames: number;

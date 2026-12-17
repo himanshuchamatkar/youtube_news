@@ -10,6 +10,7 @@ import shutil
 import subprocess
 from typing import Dict, Any, List
 from backend.app.services.google_tts import TTSService
+from backend.app.video.audio_designer import AudioDesigner
 
 
 class RemotionRenderer:
@@ -17,6 +18,7 @@ class RemotionRenderer:
         self.base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
         self.remotion_dir = os.path.join(self.base_dir, "remotion")
         self.tts = TTSService()
+        self.audio_designer = AudioDesigner()
 
     def _resolve_ffprobe(self) -> str:
         candidates = [
@@ -109,24 +111,29 @@ class RemotionRenderer:
         voice_name: str,
         output_path: str,
         stage_callback: Any = None,
+        video_format: str = "long",
     ) -> str:
-        """Generate per-scene audio tracks, assemble props, and render 1920x1080 MP4 via Remotion."""
+        """Generate per-scene audio tracks, assemble context-aware props, render via Remotion (16:9 or 9:16), and master audio."""
         import time
 
         if not os.path.exists(os.path.join(self.remotion_dir, "src", "index.ts")):
             raise FileNotFoundError(f"Remotion project not found at {self.remotion_dir}")
 
         fps = 30
+        target_width = 1080 if video_format == "short" else 1920
+        target_height = 1920 if video_format == "short" else 1080
         scenes: List[Dict[str, Any]] = long_script.get("scenes", [])
         if not scenes:
-            raise ValueError("LongScriptOutput contains zero scenes to render.")
+            raise ValueError("Storyboard contains zero scenes to render.")
 
         audio_rel_dir = f"audio/{job_id}"
         audio_abs_dir = os.path.join(self.remotion_dir, "public", "audio", job_id)
+        assets_abs_dir = os.path.join(self.remotion_dir, "public", "assets", job_id)
         os.makedirs(audio_abs_dir, exist_ok=True)
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
         props_path = os.path.join(self.remotion_dir, f"props_{job_id}.json")
+        raw_video_path = output_path.replace(".mp4", "_raw.mp4")
 
         # === STEP 1: Synthesize Per-Scene Voiceover Clips ===
         t_audio_start = time.time()
@@ -188,14 +195,19 @@ class RemotionRenderer:
                 )
 
             video_props = {
-                "title": long_script.get("title", "Market Analysis"),
-                "company": company or "Indian Markets",
-                "sector": sector or "Equities",
-                "channelName": "Indian Stock Market Insights",
+                "title": long_script.get("title", "News Analysis"),
+                "company": company or "",
+                "sector": sector or long_script.get("category", "News Briefing"),
+                "channelName": "Global & Market News Desk",
                 "theme": long_script.get("theme", "cyber_terminal"),
                 "bgMotif": long_script.get("bgMotif", "grid_pulse"),
                 "headerStyle": long_script.get("headerStyle", "editorial_badge"),
-                "disclaimer": long_script.get("disclaimer", "This content is for informational purposes only and is not financial advice."),
+                "typographyStyle": long_script.get("typographyStyle", "modern_sans"),
+                "transitionStyle": long_script.get("transitionStyle", "fade"),
+                "category": long_script.get("category", "BUSINESS_CORPORATE"),
+                "width": target_width,
+                "height": target_height,
+                "disclaimer": long_script.get("disclaimer", "This content is for informational purposes only."),
                 "fps": fps,
                 "totalFrames": current_frame,
                 "scenes": scenes,
@@ -211,24 +223,24 @@ class RemotionRenderer:
                 stage_callback(
                     "GENERATING_VISUALS",
                     "SUCCESS",
-                    f"Prepared {len(scenes)} animated vector scenes: {layout_seq}",
+                    f"Prepared {len(scenes)} context-aware {target_width}x{target_height} scenes: {layout_seq}",
                     duration=t_vis_dur,
                 )
 
-            # === STEP 3: Render 1920x1080 Full Landscape Video via Remotion ===
+            # === STEP 3: Render Video via Remotion ===
             t_rend_start = time.time()
             if stage_callback:
                 stage_callback(
                     "RENDERING",
                     "INFO",
-                    f"Rendering 1920x1080 @ {fps}fps motion-graphics video ({current_frame} frames) via Remotion...",
+                    f"Rendering {target_width}x{target_height} @ {fps}fps motion-graphics video ({current_frame} frames) via Remotion...",
                 )
 
             npx_bin = "npx.cmd" if sys.platform == "win32" else "npx"
             cmd = [
                 npx_bin, "remotion", "render",
                 "src/index.ts", "DynamicExplainer",
-                os.path.abspath(output_path),
+                os.path.abspath(raw_video_path),
                 f"--props={os.path.abspath(props_path)}",
                 "--codec=h264",
                 "--concurrency=4",
@@ -246,26 +258,54 @@ class RemotionRenderer:
                 err_tail = (proc.stderr or proc.stdout or "")[-1500:]
                 raise RuntimeError(f"Remotion render failed (exit {proc.returncode}): {err_tail}")
 
+            # === STEP 4: Mix Mood-Matched Background Music, Transition SFX & Broadcast Loudnorm ===
+            scene_cut_secs = [round(ms["fromFrame"] / fps, 2) for ms in manifest_scenes[1:]]
+            editorial_tone = long_script.get("editorialTone", "diplomatic_map")
+            total_dur_sec = current_frame / fps
+            ok_master, master_msg = self.audio_designer.master_video_audio(
+                input_video_path=raw_video_path,
+                output_video_path=output_path,
+                editorial_tone=editorial_tone,
+                scene_start_secs=scene_cut_secs,
+                video_duration_sec=total_dur_sec,
+            )
+            if ok_master:
+                print(f"RemotionRenderer: {master_msg}")
+                if os.path.exists(raw_video_path):
+                    try:
+                        os.remove(raw_video_path)
+                    except Exception:
+                        pass
+            else:
+                print(f"RemotionRenderer: Audio master fallback ({master_msg}), using Remotion direct audio.")
+                shutil.move(raw_video_path, output_path)
+
             t_rend_dur = time.time() - t_rend_start
             if stage_callback:
                 stage_callback(
                     "RENDERING",
                     "SUCCESS",
-                    f"Rendered 1920x1080 full-landscape explainer ({current_frame / fps:.1f}s) at {output_path}",
+                    f"Rendered {target_width}x{target_height} production video ({total_dur_sec:.1f}s) · {master_msg if ok_master else 'Direct Mix'}",
                     duration=t_rend_dur,
                 )
 
             return output_path
 
         finally:
-            # Cleanup temporary per-job audio directory & props json
-            if os.path.exists(audio_abs_dir):
-                try:
-                    shutil.rmtree(audio_abs_dir, ignore_errors=True)
-                except Exception:
-                    pass
+            # Cleanup temporary per-job audio, visual assets & props json
+            for d in (audio_abs_dir, assets_abs_dir):
+                if os.path.exists(d):
+                    try:
+                        shutil.rmtree(d, ignore_errors=True)
+                    except Exception:
+                        pass
             if os.path.exists(props_path):
                 try:
                     os.remove(props_path)
+                except Exception:
+                    pass
+            if os.path.exists(raw_video_path):
+                try:
+                    os.remove(raw_video_path)
                 except Exception:
                     pass

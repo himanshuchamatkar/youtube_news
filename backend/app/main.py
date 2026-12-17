@@ -56,6 +56,7 @@ async def startup_db_check():
             "target_duration": "30-60 sec",
             "language": "English",
             "youtube_privacy": "public",
+            "news_scope": "all_categories",
             "news_providers": json.dumps(["newsapi", "gnews", "finnhub", "rss"]),
             "minimum_news_score": "70",
             "auto_upload": "true",

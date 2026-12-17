@@ -26,6 +26,10 @@ AVAILABLE_MOTIFS = [
 
 AVAILABLE_HEADERS = ["editorial_badge", "ticker_bar", "minimal"]
 
+AVAILABLE_TYPOGRAPHY = ["modern_sans", "editorial_serif", "terminal_mono"]
+
+AVAILABLE_TRANSITIONS = ["fade", "slide", "zoom"]
+
 AVAILABLE_LAYOUTS = [
     "hero_stat",
     "breaking_ticker",
@@ -37,6 +41,11 @@ AVAILABLE_LAYOUTS = [
     "trend_curve",
     "deep_dive_cards",
     "takeaway_checklist",
+    "geo_map_route",
+    "entity_spotlight",
+    "tech_showcase",
+    "documentary_frame",
+    "scoreboard_stats",
 ]
 
 OPENER_LAYOUTS = [
@@ -46,7 +55,82 @@ OPENER_LAYOUTS = [
     "trend_curve",
     "split_versus",
     "deep_dive_cards",
+    "geo_map_route",
+    "entity_spotlight",
+    "tech_showcase",
+    "documentary_frame",
+    "scoreboard_stats",
 ]
+
+BANNED_CLICHES = [
+    "here is a critical stock market update",
+    "here's a critical stock market update",
+    "let's break it down",
+    "lets break it down",
+    "stay tuned for more updates",
+    "without further ado",
+    "in today's fast-paced world",
+    "buckle up",
+]
+
+CATEGORY_STYLE_PREFERENCES: Dict[str, Dict[str, Any]] = {
+    "STOCK_MARKET": {
+        "themes": ["bull_emerald", "bear_crimson", "saffron_market", "cyber_terminal"],
+        "typography": "terminal_mono",
+        "transition": "slide",
+        "preferred_layouts": ["hero_stat", "trend_curve", "kpi_grid", "bar_comparison", "entity_spotlight", "split_versus"],
+        "disclaimer": "This content is for informational purposes only and is not financial advice.",
+    },
+    "BUSINESS_CORPORATE": {
+        "themes": ["royal_fintech", "institutional_ivory", "copper_industrial", "bull_emerald"],
+        "typography": "editorial_serif",
+        "transition": "fade",
+        "preferred_layouts": ["entity_spotlight", "kpi_grid", "bar_comparison", "cascade_flow", "deep_dive_cards", "documentary_frame"],
+        "disclaimer": "This report is for informational purposes based on public news sources.",
+    },
+    "INTERNATIONAL": {
+        "themes": ["institutional_ivory", "royal_fintech", "copper_industrial"],
+        "typography": "editorial_serif",
+        "transition": "fade",
+        "preferred_layouts": ["geo_map_route", "documentary_frame", "timeline_steps", "split_versus", "entity_spotlight"],
+        "disclaimer": "Documentary visual summary compiled from international news reports.",
+    },
+    "GEOPOLITICS": {
+        "themes": ["bear_crimson", "institutional_ivory", "cyber_terminal"],
+        "typography": "editorial_serif",
+        "transition": "fade",
+        "preferred_layouts": ["geo_map_route", "timeline_steps", "documentary_frame", "split_versus", "breaking_ticker"],
+        "disclaimer": "Situation briefing compiled from verified international reports.",
+    },
+    "TECHNOLOGY": {
+        "themes": ["cyber_terminal", "royal_fintech", "institutional_ivory"],
+        "typography": "modern_sans",
+        "transition": "zoom",
+        "preferred_layouts": ["tech_showcase", "entity_spotlight", "cascade_flow", "kpi_grid", "bar_comparison"],
+        "disclaimer": "Technology reporting based on company announcements and source coverage.",
+    },
+    "CRYPTO": {
+        "themes": ["cyber_terminal", "copper_industrial", "bear_crimson"],
+        "typography": "terminal_mono",
+        "transition": "slide",
+        "preferred_layouts": ["hero_stat", "trend_curve", "entity_spotlight", "split_versus", "kpi_grid"],
+        "disclaimer": "Digital asset coverage is informational only and not investment advice.",
+    },
+    "SPORTS": {
+        "themes": ["bull_emerald", "saffron_market", "royal_fintech"],
+        "typography": "modern_sans",
+        "transition": "zoom",
+        "preferred_layouts": ["scoreboard_stats", "documentary_frame", "bar_comparison", "timeline_steps", "hero_stat"],
+        "disclaimer": "Sports coverage based on official match statistics and news reporting.",
+    },
+    "MACRO_ECONOMY": {
+        "themes": ["institutional_ivory", "royal_fintech", "copper_industrial"],
+        "typography": "editorial_serif",
+        "transition": "fade",
+        "preferred_layouts": ["trend_curve", "kpi_grid", "geo_map_route", "bar_comparison", "split_versus"],
+        "disclaimer": "Macroeconomic analysis based on public policy releases and data.",
+    },
+}
 
 
 class NewsEvaluation(BaseModel):
@@ -92,6 +176,15 @@ class LongSceneItem(BaseModel):
     leftCol: Optional[Dict[str, Any]] = Field(default=None, description="For split_versus: {title, points: [...], tone: 'positive', icon: 'trending-up'}")
     rightCol: Optional[Dict[str, Any]] = Field(default=None, description="For split_versus: {title, points: [...], tone: 'negative', icon: 'alert'}")
     quoteText: str = Field(default="", description="For deep_dive_cards: concise key analytical takeaway")
+    assetType: str = Field(default="none", description="Visual asset binding: none, flag, logo, photo, geo_map")
+    assetPath: str = Field(default="", description="Relative Remotion public path e.g. assets/job_id/flag_IN.png")
+    assetLabel: str = Field(default="", description="Caption or entity label for the visual asset")
+    imageAttribution: str = Field(default="", description="Documentary vs Illustrative attribution label")
+    secondaryAssetPath: str = Field(default="", description="Optional second asset e.g. partnering country flag")
+    secondaryAssetLabel: str = Field(default="", description="Caption for secondary asset")
+    deviceSpec: Optional[Dict[str, Any]] = Field(default=None, description="For tech_showcase: {deviceLabel, modelName, highlights:[...]}")
+    scoreboard: Optional[Dict[str, Any]] = Field(default=None, description="For scoreboard_stats: {leftName, leftScore, rightName, rightScore, statusLabel}")
+    mapSummary: str = Field(default="", description="For geo_map_route: brief geographic route or region subtitle")
 
 
 class LongScriptOutput(BaseModel):
@@ -99,11 +192,16 @@ class LongScriptOutput(BaseModel):
     theme: str = Field(description="Visual color theme: cyber_terminal, bull_emerald, bear_crimson, royal_fintech, saffron_market, institutional_ivory, copper_industrial")
     bgMotif: str = Field(description="Animated background style: grid_pulse, orbit_rings, data_stream, dot_matrix, diagonal_beams")
     headerStyle: str = Field(description="Header style: editorial_badge, ticker_bar, minimal")
+    typographyStyle: str = Field(default="modern_sans", description="Typography preset: modern_sans, editorial_serif, terminal_mono")
+    transitionStyle: str = Field(default="fade", description="Scene transition preset: fade, slide, zoom")
+    category: str = Field(default="STOCK_MARKET", description="Primary news domain classification")
+    editorialTone: str = Field(default="analytical", description="Editorial tone and audio pacing profile")
+    storytellingArchetype: str = Field(default="data_breakdown", description="Dynamic narrative structure chosen for this story")
     description: str = Field(description="Detailed YouTube video description with summary, sources, and disclaimer.")
-    hashtags: List[str] = Field(description="4-6 relevant financial hashtags.")
+    hashtags: List[str] = Field(description="4-6 relevant hashtags.")
     source_urls: List[str] = Field(description="List of source URLs for attribution.")
-    disclaimer: str = Field(default="This content is for informational purposes only and is not financial advice.", description="Financial disclaimer.")
-    scenes: List[LongSceneItem] = Field(description="5 to 7 varied scenes telling the complete story in detail without repeating layouts.")
+    disclaimer: str = Field(default="This content is for informational purposes only and is not financial advice.", description="Editorial disclaimer.")
+    scenes: List[LongSceneItem] = Field(description="4 to 7 varied scenes telling the complete story in detail without repeating layouts.")
 
 
 class GeminiService:
@@ -407,9 +505,11 @@ class GeminiService:
         if not data.source_urls:
             data.source_urls = [article.get("url", "")]
 
-        # Ensure opener does not reuse last video's opening template
+        # Ensure opener does not reuse last video's opening template, staying within category-appropriate layouts
+        cat_prefs = CATEGORY_STYLE_PREFERENCES.get(getattr(data, "category", ""), {})
+        cat_layouts = cat_prefs.get("preferred_layouts", OPENER_LAYOUTS)
         if data.scenes and data.scenes[0].layout == last_opener:
-            fresh_openers = [l for l in OPENER_LAYOUTS if l != last_opener]
+            fresh_openers = [l for l in cat_layouts if l != last_opener] or [l for l in OPENER_LAYOUTS if l != last_opener]
             data.scenes[0].layout = random.choice(fresh_openers)
 
         # Ensure consecutive scenes don't share identical layout and every scene has valid props
@@ -588,3 +688,350 @@ Rules: Facts only (no invented prices/stats), no Buy/Sell advice, headlines 5-8 
         except Exception as e:
             print(f"GeminiService: Narration expansion skipped ({e})")
         return script_out
+
+    def _strip_cliches(self, text: str) -> str:
+        cleaned = text or ""
+        for phrase in BANNED_CLICHES:
+            import re
+            cleaned = re.sub(re.escape(phrase), "", cleaned, flags=re.IGNORECASE).strip(" ,:-.")
+        return cleaned
+
+    def _select_theme_for_story(self, category: str, editorial_tone: str, last_theme: str) -> str:
+        prefs = CATEGORY_STYLE_PREFERENCES.get(category, CATEGORY_STYLE_PREFERENCES["BUSINESS_CORPORATE"])
+        candidates = list(prefs["themes"])
+        if editorial_tone == "cautionary_crash" and "bear_crimson" in candidates:
+            ordered = ["bear_crimson"] + [t for t in candidates if t != "bear_crimson"]
+        elif editorial_tone == "bullish_growth" and "bull_emerald" in candidates:
+            ordered = ["bull_emerald"] + [t for t in candidates if t != "bull_emerald"]
+        else:
+            ordered = candidates
+        for t in ordered:
+            if t != last_theme:
+                return t
+        return ordered[0]
+
+    def _attach_story_assets_and_repair(
+        self,
+        data: LongScriptOutput,
+        article: dict,
+        analysis: Any,
+        staged_assets: Dict[str, Any],
+        last_meta: Dict[str, str],
+    ) -> LongScriptOutput:
+        """
+        Deterministically binds validated visual assets (flags, logos, Wikimedia documentary photos,
+        geo-maps) onto contextually matching scenes, enforces style diversity & anti-cliché rules,
+        and fills missing structured scene fields without inventing numbers.
+        """
+        category = getattr(analysis, "category", "BUSINESS_CORPORATE") or "BUSINESS_CORPORATE"
+        editorial_tone = getattr(analysis, "editorial_tone", "investigative_deep") or "investigative_deep"
+        prefs = CATEGORY_STYLE_PREFERENCES.get(category, CATEGORY_STYLE_PREFERENCES["BUSINESS_CORPORATE"])
+
+        data.category = category
+        data.editorialTone = editorial_tone
+        data.storytellingArchetype = getattr(analysis, "storytelling_archetype", data.storytellingArchetype or "data_breakdown")
+        data.disclaimer = prefs["disclaimer"]
+
+        last_theme = last_meta.get("theme", "")
+        if data.theme not in AVAILABLE_THEMES or data.theme == last_theme:
+            data.theme = self._select_theme_for_story(category, editorial_tone, last_theme)
+
+        if data.typographyStyle not in AVAILABLE_TYPOGRAPHY:
+            data.typographyStyle = prefs["typography"]
+        if data.transitionStyle not in AVAILABLE_TRANSITIONS:
+            data.transitionStyle = prefs["transition"]
+
+        flags = [f for f in staged_assets.get("flags", []) if f.get("remotion_file")]
+        logos = [l for l in staged_assets.get("logos", []) if l.get("remotion_file")]
+        photos = [p for p in staged_assets.get("photos", []) if p.get("remotion_file")]
+        geo_map = staged_assets.get("geo_map") if (staged_assets.get("geo_map") or {}).get("remotion_file") else None
+
+        photo_idx = 0
+        flag_idx = 0
+        logo_idx = 0
+
+        for idx, sc in enumerate(data.scenes):
+            sc.headline = self._strip_cliches(sc.headline) or (article.get("title", "News Briefing").split(" | ")[0][:70])
+            sc.narration = self._strip_cliches(sc.narration)
+
+            # Force specific real assets when layout demands them
+            if sc.layout == "geo_map_route":
+                if geo_map:
+                    sc.assetType = "geo_map"
+                    sc.assetPath = geo_map["remotion_file"]
+                    sc.assetLabel = geo_map.get("label", "Regional Map")
+                    sc.imageAttribution = geo_map.get("attribution", "Illustrative Map Projection")
+                    if flags:
+                        sc.secondaryAssetPath = flags[0]["remotion_file"]
+                        sc.secondaryAssetLabel = flags[0].get("label", "")
+                elif flags:
+                    sc.layout = "entity_spotlight"
+                else:
+                    sc.layout = "timeline_steps"
+
+            if sc.layout == "documentary_frame":
+                if photo_idx < len(photos):
+                    ph = photos[photo_idx]
+                    photo_idx += 1
+                    sc.assetType = "photo"
+                    sc.assetPath = ph["remotion_file"]
+                    sc.assetLabel = ph.get("label", sc.headline)
+                    sc.imageAttribution = ph.get("attribution", "Documentary Visual")
+                elif geo_map:
+                    sc.layout = "geo_map_route"
+                    sc.assetType = "geo_map"
+                    sc.assetPath = geo_map["remotion_file"]
+                    sc.assetLabel = geo_map.get("label", "Regional Map")
+                    sc.imageAttribution = geo_map.get("attribution", "Illustrative Map")
+                else:
+                    sc.layout = "deep_dive_cards"
+
+            if sc.layout == "entity_spotlight" and not sc.assetPath:
+                if logo_idx < len(logos):
+                    lg = logos[logo_idx]
+                    logo_idx += 1
+                    sc.assetType = "logo"
+                    sc.assetPath = lg["remotion_file"]
+                    sc.assetLabel = lg.get("label", "")
+                    sc.imageAttribution = lg.get("attribution", "Company Brand Logo")
+                elif flag_idx < len(flags):
+                    fl = flags[flag_idx]
+                    flag_idx += 1
+                    sc.assetType = "flag"
+                    sc.assetPath = fl["remotion_file"]
+                    sc.assetLabel = fl.get("label", "")
+                    sc.imageAttribution = fl.get("attribution", "Official Country Flag")
+                    if len(flags) > 1:
+                        sc.secondaryAssetPath = flags[1]["remotion_file"]
+                        sc.secondaryAssetLabel = flags[1].get("label", "")
+                elif photo_idx < len(photos):
+                    ph = photos[photo_idx]
+                    photo_idx += 1
+                    sc.assetType = "photo"
+                    sc.assetPath = ph["remotion_file"]
+                    sc.assetLabel = ph.get("label", "")
+                    sc.imageAttribution = ph.get("attribution", "Documentary Image")
+
+            # Attach context chip asset to other scenes where entity matches
+            if not sc.assetPath:
+                if idx == 0 and flags and category in ("INTERNATIONAL", "GEOPOLITICS", "MACRO_ECONOMY"):
+                    sc.assetType = "flag"
+                    sc.assetPath = flags[0]["remotion_file"]
+                    sc.assetLabel = flags[0].get("label", "")
+                elif idx == 0 and logos:
+                    sc.assetType = "logo"
+                    sc.assetPath = logos[0]["remotion_file"]
+                    sc.assetLabel = logos[0].get("label", "")
+                elif sc.layout == "tech_showcase" and not sc.deviceSpec:
+                    prods = getattr(analysis, "products", []) or []
+                    comps = [c.name for c in getattr(analysis, "companies", [])]
+                    sc.deviceSpec = {
+                        "deviceLabel": prods[0] if prods else (comps[0] if comps else "PLATFORM ARCHITECTURE"),
+                        "modelName": sc.headline[:36],
+                        "highlights": sc.bullets[:4] or ["Verified Spec Release", "Production Rollout"],
+                    }
+                    if logos:
+                        sc.assetType = "logo"
+                        sc.assetPath = logos[0]["remotion_file"]
+                        sc.assetLabel = logos[0].get("label", "")
+                elif sc.layout == "scoreboard_stats" and not sc.scoreboard:
+                    teams = getattr(analysis, "sports_teams", []) or []
+                    sc.scoreboard = {
+                        "leftName": teams[0] if len(teams) > 0 else "Contender A",
+                        "leftScore": (getattr(analysis, "key_numbers", []) or ["1"])[0],
+                        "rightName": teams[1] if len(teams) > 1 else "Contender B",
+                        "rightScore": (getattr(analysis, "key_numbers", []) or ["-", "-"])[1] if len(getattr(analysis, "key_numbers", [])) > 1 else "Live",
+                        "statusLabel": sc.badge or "MATCH HIGHLIGHTS",
+                    }
+
+        return data
+
+    def _build_contextual_fallback_storyboard(
+        self,
+        article: dict,
+        analysis: Any,
+        staged_assets: Dict[str, Any],
+        target_duration_sec: int,
+        last_meta: Dict[str, str],
+    ) -> LongScriptOutput:
+        """Clean deterministic journalistic fallback if LLM call fails; never uses boilerplate filler."""
+        category = getattr(analysis, "category", "BUSINESS_CORPORATE")
+        editorial_tone = getattr(analysis, "editorial_tone", "investigative_deep")
+        prefs = CATEGORY_STYLE_PREFERENCES.get(category, CATEGORY_STYLE_PREFERENCES["BUSINESS_CORPORATE"])
+        title = (article.get("title") or "Breaking News Analysis").split(" | ")[0][:80]
+
+        flags = staged_assets.get("flags", [])
+        logos = staged_assets.get("logos", [])
+        geo_map = staged_assets.get("geo_map")
+        photos = staged_assets.get("photos", [])
+        preferred = list(prefs["preferred_layouts"])
+
+        scenes: List[LongSceneItem] = []
+        raw_sections = [
+            ("WHAT HAPPENED", title, getattr(analysis, "summary_what_happened", "") or article.get("description", "")),
+            ("KEY FIGURES", "Verified Facts & Entities", getattr(analysis, "why_it_happened", "") or f"Reported by {article.get('source', 'major sources')}."),
+            ("WHO IS AFFECTED", getattr(analysis, "who_affected", "Key Stakeholders"), getattr(analysis, "consequences", "Observers are tracking next developments closely.")),
+            ("WHAT COMES NEXT", "Broader Implications", f"Full context from {article.get('source', 'verified reports')}: {getattr(analysis, 'visual_emphasis', '')}"),
+        ]
+        num_scenes = min(max(3, round(target_duration_sec / 26)), len(raw_sections))
+        for i in range(num_scenes):
+            badge, head, body = raw_sections[i]
+            layout = preferred[i % len(preferred)]
+            if layout == "geo_map_route" and not geo_map:
+                layout = "entity_spotlight" if (flags or logos) else "timeline_steps"
+            if layout == "documentary_frame" and not photos:
+                layout = "deep_dive_cards"
+            scenes.append(
+                LongSceneItem(
+                    id=f"scene_{i + 1}",
+                    layout=layout,
+                    variant="left" if i % 2 == 0 else "right",
+                    badge=badge,
+                    headline=head[:68],
+                    subtitle=f"{article.get('source', 'News Desk')} • {category.replace('_', ' ').title()}",
+                    narration=body.strip() or head,
+                    bullets=[b.strip() for b in (getattr(analysis, "key_numbers", []) or [head])[:3] if b.strip()],
+                )
+            )
+
+        out = LongScriptOutput(
+            title=title,
+            theme=self._select_theme_for_story(category, editorial_tone, last_meta.get("theme", "")),
+            bgMotif="orbit_rings" if last_meta.get("bgMotif") == "grid_pulse" else "grid_pulse",
+            headerStyle="editorial_badge",
+            typographyStyle=prefs["typography"],
+            transitionStyle=prefs["transition"],
+            category=category,
+            editorialTone=editorial_tone,
+            storytellingArchetype=getattr(analysis, "storytelling_archetype", "investigative_brief"),
+            description=f"{title}\n\nSource: {article.get('source')} ({article.get('url', '')})\n{prefs['disclaimer']}",
+            hashtags=[f"#{category.replace('_', '')}", "#NewsBriefing", "#WorldUpdate", "#FactBased"],
+            source_urls=[article.get("url", "")],
+            disclaimer=prefs["disclaimer"],
+            scenes=scenes,
+        )
+        out = self._normalize_long_script(out, article, last_meta)
+        return self._attach_story_assets_and_repair(out, article, analysis, staged_assets, last_meta)
+
+    def generate_context_aware_storyboard(
+        self,
+        article: dict,
+        analysis: Any,
+        staged_assets: Dict[str, Any],
+        target_duration_sec: int = 150,
+        video_format: str = "long",
+    ) -> LongScriptOutput:
+        """
+        Generates a fresh, story-driven storyboard adapted to the story's domain,
+        extracted entities, retrieved visual assets (flags/logos/maps/photos),
+        editorial tone, typography, transitions, and dynamic narration length.
+        """
+        active_id = self._get_active_provider()
+        last_meta = self._get_recent_style_history()
+
+        category = getattr(analysis, "category", "BUSINESS_CORPORATE") or "BUSINESS_CORPORATE"
+        editorial_tone = getattr(analysis, "editorial_tone", "investigative_deep") or "investigative_deep"
+        archetype = getattr(analysis, "storytelling_archetype", "data_breakdown") or "data_breakdown"
+        prefs = CATEGORY_STYLE_PREFERENCES.get(category, CATEGORY_STYLE_PREFERENCES["BUSINESS_CORPORATE"])
+
+        target_duration_sec = max(18, min(180, int(target_duration_sec)))
+        if video_format == "short":
+            num_scenes = max(3, min(4, round(target_duration_sec / 15)))
+        else:
+            num_scenes = max(4, min(7, round(target_duration_sec / 25)))
+        total_words = max(45, int(target_duration_sec * 2.3))
+        words_per_scene = max(18, int(total_words / num_scenes))
+
+        available_asset_notes = []
+        if staged_assets.get("flags"):
+            available_asset_notes.append(f"Flags ready: {[f.get('label') for f in staged_assets['flags']]}")
+        if staged_assets.get("logos"):
+            available_asset_notes.append(f"Company logos ready: {[l.get('label') for l in staged_assets['logos']]}")
+        if staged_assets.get("geo_map"):
+            available_asset_notes.append(f"Geographic map ready: {staged_assets['geo_map'].get('label')}")
+        if staged_assets.get("photos"):
+            available_asset_notes.append(f"Documentary Wikimedia photos ready: {len(staged_assets['photos'])} photos")
+
+        content_snippet = str(article.get("raw_content") or article.get("description") or "")[:2200]
+        preferred_layouts_str = ", ".join(prefs["preferred_layouts"])
+        allowed_themes_str = ", ".join(prefs["themes"])
+        avoid_note = ""
+        if last_meta:
+            avoid_note = (
+                f"VARIETY RULE: Previous video used opener '{last_meta.get('openerLayout', '')}' and theme '{last_meta.get('theme', '')}'. "
+                "Do NOT repeat the same opener layout or theme."
+            )
+
+        prompt = f"""Act as a senior TV news producer and motion-graphics director.
+Design a {num_scenes}-scene animated {video_format.upper()} news explainer (~{target_duration_sec}s total, ~{total_words} spoken words, ~{words_per_scene} words/scene).
+
+STORY INTELLIGENCE:
+- Category: {category} | Editorial Tone: {editorial_tone} | Archetype: {archetype}
+- Subject: {getattr(analysis, 'primary_subject', article.get('title'))}
+- What Happened: {getattr(analysis, 'summary_what_happened', '')}
+- Why It Happened: {getattr(analysis, 'why_it_happened', '')}
+- Affected: {getattr(analysis, 'who_affected', '')} | Impact: {getattr(analysis, 'consequences', '')}
+- Verified Figures: {', '.join(getattr(analysis, 'key_numbers', [])[:6]) or 'See facts below'}
+- Prepared Visual Assets: {'; '.join(available_asset_notes) or 'Motion typography and verified data charts'}
+- Preferred Themes for this topic: {allowed_themes_str}
+- Typography: {prefs['typography']} | Transition: {prefs['transition']}
+- Preferred Layouts (mix them, never repeat consecutively): {preferred_layouts_str}
+{avoid_note}
+
+Article Title: {article.get('title')} ({article.get('source')})
+Source Facts:
+{content_snippet}
+
+STRICT JOURNALISM RULES:
+1. Write a fresh, direct journalistic opening tailored to THIS story. NEVER say "Here is a critical stock market update", "Let's break it down", or "Stay tuned for more updates".
+2. Include only verified facts/numbers present in the source. Never invent prices, casualties, percentages, or quotes.
+3. Explain what happened, why it happened (if sourced), who is affected, and concrete consequences.
+4. Choose contextual layouts from: hero_stat, breaking_ticker, split_versus, cascade_flow, timeline_steps, kpi_grid, bar_comparison, trend_curve, deep_dive_cards, takeaway_checklist, geo_map_route, entity_spotlight, tech_showcase, documentary_frame, scoreboard_stats.
+5. Keep headlines 5-8 words, bullets under 9 words, and omit unused optional scene keys."""
+
+        compact_schema_hint = """Output ONLY valid JSON:
+{"title":"str","theme":"str","bgMotif":"str","headerStyle":"str","typographyStyle":"modern_sans","transitionStyle":"fade","description":"str","hashtags":["#Tag"],"scenes":[{"id":"scene_1","layout":"str","badge":"str","headline":"str","icon":"str","narration":"spoken script matching word target","bullets":["concise fact"]}]}"""
+
+        try:
+            if active_id == "ollama":
+                raw_out = self.call_ollama(
+                    prompt,
+                    LongScriptOutput,
+                    temperature=0.45,
+                    num_predict=1350,
+                    timeout=360.0,
+                    system_hint=compact_schema_hint,
+                )
+                raw_out = self._normalize_long_script(raw_out, article, last_meta)
+                cur_words = sum(len(sc.narration.split()) for sc in raw_out.scenes)
+                if cur_words < int(total_words * 0.65):
+                    raw_out = self._expand_ollama_narrations(raw_out, article, words_per_scene)
+                return self._attach_story_assets_and_repair(raw_out, article, analysis, staged_assets, last_meta)
+
+            keys = self.get_keys()
+            if not keys:
+                return self._build_contextual_fallback_storyboard(article, analysis, staged_assets, target_duration_sec, last_meta)
+
+            last_err = None
+            for key in keys:
+                try:
+                    genai.configure(api_key=key)
+                    model = genai.GenerativeModel(
+                        self.model_name,
+                        generation_config={"response_mime_type": "application/json", "response_schema": LongScriptOutput},
+                    )
+                    response = model.generate_content(prompt)
+                    data = json.loads(response.text)
+                    if not data.get("source_urls"):
+                        data["source_urls"] = [article.get("url")]
+                    out = LongScriptOutput(**data)
+                    out = self._normalize_long_script(out, article, last_meta)
+                    return self._attach_story_assets_and_repair(out, article, analysis, staged_assets, last_meta)
+                except Exception as e:
+                    print(f"GeminiService: Key failed in context-aware storyboarder: {e}")
+                    last_err = e
+            print(f"GeminiService: All Gemini keys exhausted ({last_err}), using factual contextual fallback.")
+        except Exception as e:
+            print(f"GeminiService: Storyboard generation error ({e}), using factual contextual fallback.")
+
+        return self._build_contextual_fallback_storyboard(article, analysis, staged_assets, target_duration_sec, last_meta)

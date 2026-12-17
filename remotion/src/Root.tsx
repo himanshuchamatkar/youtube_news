@@ -11,15 +11,15 @@ export const RemotionRoot: React.FC = () => {
       component={DynamicExplainer}
       durationInFrames={defaultProps.totalFrames || 900}
       fps={defaultProps.fps || 30}
-      width={1920}
-      height={1080}
+      width={defaultProps.width || 1920}
+      height={defaultProps.height || 1080}
       defaultProps={defaultProps as VideoProps}
       calculateMetadata={({ props }) => {
         return {
           durationInFrames: Math.max(props.totalFrames || 900, 30),
           fps: props.fps || 30,
-          width: 1920,
-          height: 1080,
+          width: props.width || 1920,
+          height: props.height || 1080,
         };
       }}
     />

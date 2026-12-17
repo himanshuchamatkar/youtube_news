@@ -280,11 +280,13 @@ class MediaService:
         job_id: str,
         voice_name: str = "en-IN-Wavenet-B",
         stage_callback: Any = None,
+        video_format: str = "long",
     ) -> str:
-        """Render a full-screen 1920x1080 landscape motion-graphics video via Remotion."""
-        final_video_path = os.path.join(self.rendered_dir, f"long_{job_id}.mp4")
-        company = long_script_data.get("company") or article.get("company") or "Indian Markets"
-        sector = long_script_data.get("sector") or article.get("sector") or "Equities"
+        """Render a context-aware Remotion motion-graphics video (1920x1080 long or 1080x1920 short)."""
+        prefix = "short" if video_format == "short" else "long"
+        final_video_path = os.path.join(self.rendered_dir, f"{prefix}_{job_id}.mp4")
+        company = long_script_data.get("company") or article.get("company") or ""
+        sector = long_script_data.get("sector") or long_script_data.get("category") or article.get("sector") or "News Briefing"
 
         return await self.remotion.render_long_video(
             job_id=job_id,
@@ -294,4 +296,5 @@ class MediaService:
             voice_name=voice_name,
             output_path=final_video_path,
             stage_callback=stage_callback,
+            video_format=video_format,
         )

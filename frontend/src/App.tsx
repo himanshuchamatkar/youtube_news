@@ -179,6 +179,7 @@ function App() {
     target_duration: '30-60 sec',
     language: 'English',
     youtube_privacy: 'public',
+    news_scope: 'all_categories' as 'all_categories' | 'indian_stocks',
     minimum_news_score: 70,
     auto_upload: true,
     auto_voice: true,
@@ -556,6 +557,7 @@ function App() {
         target_duration: data.target_duration || (vf === 'long' ? `${Math.max(30, lDur - 30)}-${lDur} sec` : `${Math.max(15, sDur - 20)}-${sDur} sec`),
         language: data.language || 'English',
         youtube_privacy: data.youtube_privacy || 'public',
+        news_scope: data.news_scope === 'indian_stocks' ? 'indian_stocks' : 'all_categories',
         minimum_news_score: parseInt(data.minimum_news_score || '70'),
         auto_upload: data.auto_upload === 'true',
         auto_voice: data.auto_voice === 'true',
@@ -808,8 +810,10 @@ function App() {
           <div className="flex items-center gap-2 mb-8 px-2 py-3 border-b border-yellow-500/10">
             <TrendingUp className="text-finance-accent w-7 h-7" />
             <div>
-              <h2 className="font-bold text-white text-sm tracking-wide">SHORTS FACTORY</h2>
-              <span className="text-[10px] text-finance-success uppercase font-semibold">Indian Markets</span>
+              <h2 className="font-bold text-white text-sm tracking-wide">AI NEWS STUDIO</h2>
+              <span className="text-[10px] text-finance-success uppercase font-semibold">
+                {settingsForm.news_scope === 'indian_stocks' ? 'Indian Markets' : 'Multi-Domain AI'}
+              </span>
             </div>
           </div>
 
@@ -2025,6 +2029,20 @@ function App() {
                         <option value="unlisted">Unlisted</option>
                       </select>
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-finance-text uppercase tracking-wider mb-2">
+                      News Coverage Scope
+                    </label>
+                    <select
+                      value={settingsForm.news_scope}
+                      onChange={(e) => setSettingsForm(prev => ({ ...prev, news_scope: e.target.value as 'all_categories' | 'indian_stocks' }))}
+                      className="w-full px-4 py-2 bg-finance-dark/50 border border-yellow-500/15 rounded-xl text-white outline-none focus:border-finance-accent/40 text-sm"
+                    >
+                      <option value="all_categories">All Categories — Stocks, Tech, World, Geopolitics, Crypto & Sports</option>
+                      <option value="indian_stocks">Indian Stock Market Only (NSE / BSE / Nifty / Sensex)</option>
+                    </select>
                   </div>
 
                   <div className="flex gap-6">

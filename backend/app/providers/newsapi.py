@@ -8,7 +8,7 @@ class NewsAPIProvider:
         self.api_key = settings.NEWS_API_KEY
         self.base_url = "https://newsapi.org/v2/everything"
 
-    async def fetch_articles(self) -> List[Dict[str, Any]]:
+    async def fetch_articles(self, scope: str = "all_categories") -> List[Dict[str, Any]]:
         if not self.api_key:
             print("NewsAPI key not configured.")
             return []
@@ -17,15 +17,20 @@ class NewsAPIProvider:
         # Fetch articles from last 2 days
         from_date = (datetime.utcnow() - timedelta(days=2)).strftime("%Y-%m-%d")
         
-        # Query targeted to Indian stock markets
-        q = '("Nifty" OR "Sensex" OR "BSE India" OR "NSE India" OR "Indian stock market" OR "SEBI")'
+        if scope == "indian_stocks":
+            q = '("Nifty" OR "Sensex" OR "BSE India" OR "NSE India" OR "Indian stock market" OR "SEBI")'
+            default_country = "IN"
+        else:
+            q = '("stock market" OR "artificial intelligence" OR "trade agreement" OR "geopolitics" OR "bitcoin" OR "NVIDIA" OR "Reliance" OR "central bank" OR "championship")'
+            default_country = "GLOBAL"
+
         params = {
             "q": q,
             "from": from_date,
             "sortBy": "publishedAt",
             "language": "en",
             "apiKey": self.api_key,
-            "pageSize": 50
+            "pageSize": 40
         }
 
         try:
@@ -57,7 +62,7 @@ class NewsAPIProvider:
                         "published_at": published_at,
                         "company": "",
                         "sector": "",
-                        "country": "IN",
+                        "country": default_country,
                         "raw_content": f"{title}\n{desc}\n{item.get('content', '')}"
                     })
         except Exception as e:

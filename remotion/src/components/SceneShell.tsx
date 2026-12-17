@@ -1,7 +1,7 @@
 import React from 'react';
-import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { BgMotif, HeaderStyle } from '../types';
-import { SANS_FONT, MONO_FONT, ThemePalette } from '../themes';
+import { getFontForStyle, SANS_FONT, MONO_FONT, ThemePalette } from '../themes';
 import { BackgroundLayer } from './BackgroundLayer';
 import { VectorIcon } from './IconRegistry';
 
@@ -9,6 +9,8 @@ interface SceneShellProps {
   theme: ThemePalette;
   bgMotif: BgMotif;
   headerStyle: HeaderStyle;
+  typographyStyle?: string;
+  transitionStyle?: string;
   badge: string;
   headline: string;
   subtitle?: string;
@@ -16,6 +18,8 @@ interface SceneShellProps {
   company?: string;
   sector?: string;
   channelName: string;
+  headerAssetPath?: string;
+  headerAssetLabel?: string;
   sceneIndex: number;
   totalScenes: number;
   children: React.ReactNode;
@@ -25,6 +29,8 @@ export const SceneShell: React.FC<SceneShellProps> = ({
   theme,
   bgMotif,
   headerStyle,
+  typographyStyle,
+  transitionStyle = 'fade',
   badge,
   headline,
   subtitle,
@@ -32,12 +38,16 @@ export const SceneShell: React.FC<SceneShellProps> = ({
   company,
   sector,
   channelName,
+  headerAssetPath,
+  headerAssetLabel,
   sceneIndex,
   totalScenes,
   children,
 }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, width, height } = useVideoConfig();
+  const isPortrait = height > width;
+  const headingFont = getFontForStyle(typographyStyle);
 
   const headerEnter = spring({
     frame,
@@ -49,6 +59,13 @@ export const SceneShell: React.FC<SceneShellProps> = ({
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
+
+  const bodyTransform =
+    transitionStyle === 'slide'
+      ? `translateX(${interpolate(headerEnter, [0, 1], [36, 0])}px)`
+      : transitionStyle === 'zoom'
+      ? `scale(${interpolate(headerEnter, [0, 1], [0.95, 1])})`
+      : 'none';
 
   return (
     <AbsoluteFill style={{ fontFamily: SANS_FONT, color: theme.textPrimary }}>
@@ -63,7 +80,7 @@ export const SceneShell: React.FC<SceneShellProps> = ({
           justifyContent: 'space-between',
           width: '100%',
           height: '100%',
-          padding: '48px 72px 42px 72px',
+          padding: isPortrait ? '58px 46px 50px 46px' : '48px 72px 42px 72px',
           boxSizing: 'border-box',
         }}
       >
@@ -173,6 +190,19 @@ export const SceneShell: React.FC<SceneShellProps> = ({
                 </span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                {headerAssetPath && (
+                  <Img
+                    src={staticFile(headerAssetPath)}
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 6,
+                      objectFit: 'contain',
+                      backgroundColor: 'rgba(255,255,255,0.08)',
+                      padding: 2,
+                    }}
+                  />
+                )}
                 {company && company !== 'N/A' && (
                   <span
                     style={{
@@ -185,7 +215,7 @@ export const SceneShell: React.FC<SceneShellProps> = ({
                       border: `1px solid ${theme.border}`,
                     }}
                   >
-                    {company}
+                    {headerAssetLabel || company}
                   </span>
                 )}
                 <span style={{ fontFamily: MONO_FONT, fontSize: 14, color: theme.textMuted }}>
@@ -198,12 +228,13 @@ export const SceneShell: React.FC<SceneShellProps> = ({
           <h1
             style={{
               margin: 0,
-              fontSize: 48,
+              fontFamily: headingFont,
+              fontSize: isPortrait ? 38 : 48,
               fontWeight: 800,
               lineHeight: 1.15,
               letterSpacing: -0.8,
               color: theme.textPrimary,
-              maxWidth: 1680,
+              maxWidth: isPortrait ? 980 : 1680,
             }}
           >
             {headline}
@@ -212,11 +243,11 @@ export const SceneShell: React.FC<SceneShellProps> = ({
             <p
               style={{
                 margin: '10px 0 0 0',
-                fontSize: 23,
+                fontSize: isPortrait ? 20 : 23,
                 fontWeight: 500,
                 color: theme.textMuted,
                 lineHeight: 1.35,
-                maxWidth: 1580,
+                maxWidth: isPortrait ? 960 : 1580,
               }}
             >
               {subtitle}
@@ -232,6 +263,7 @@ export const SceneShell: React.FC<SceneShellProps> = ({
             alignItems: 'center',
             justifyContent: 'center',
             opacity: contentFade,
+            transform: bodyTransform,
             paddingTop: 22,
             paddingBottom: 18,
             minHeight: 0,

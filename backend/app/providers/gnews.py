@@ -8,21 +8,31 @@ class GNewsProvider:
         self.api_key = settings.GNEWS_API_KEY
         self.base_url = "https://gnews.io/api/v4/search"
 
-    async def fetch_articles(self) -> List[Dict[str, Any]]:
+    async def fetch_articles(self, scope: str = "all_categories") -> List[Dict[str, Any]]:
         if not self.api_key:
             print("GNews API key not configured.")
             return []
             
         articles = []
-        # Target Indian stock indices and market terms
-        q = '("Nifty" OR "Sensex" OR "Indian stock market" OR "SEBI" OR "NSE" OR "BSE")'
-        params = {
-            "q": q,
-            "lang": "en",
-            "country": "in",
-            "token": self.api_key,
-            "max": 20
-        }
+        if scope == "indian_stocks":
+            q = '("Nifty" OR "Sensex" OR "Indian stock market" OR "SEBI" OR "NSE" OR "BSE")'
+            params = {
+                "q": q,
+                "lang": "en",
+                "country": "in",
+                "token": self.api_key,
+                "max": 20
+            }
+            default_country = "IN"
+        else:
+            q = '("market" OR "technology" OR "summit" OR "economy" OR "crypto" OR "launch" OR "India")'
+            params = {
+                "q": q,
+                "lang": "en",
+                "token": self.api_key,
+                "max": 20
+            }
+            default_country = "GLOBAL"
 
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
@@ -53,7 +63,7 @@ class GNewsProvider:
                         "published_at": published_at,
                         "company": "",
                         "sector": "",
-                        "country": "IN",
+                        "country": default_country,
                         "raw_content": f"{title}\n{desc}\n{item.get('content', '')}"
                     })
         except Exception as e:

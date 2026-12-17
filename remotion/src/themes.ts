@@ -157,4 +157,11 @@ export const THEMES: Record<ThemeId, ThemePalette> = {
 };
 
 export const SANS_FONT = '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif';
+export const SERIF_FONT = '"Georgia", "Playfair Display", "Times New Roman", serif';
 export const MONO_FONT = '"JetBrains Mono", "Cascadia Code", "Consolas", monospace';
+
+export const getFontForStyle = (style?: string): string => {
+  if (style === 'editorial_serif') return SERIF_FONT;
+  if (style === 'terminal_mono') return MONO_FONT;
+  return SANS_FONT;
+};

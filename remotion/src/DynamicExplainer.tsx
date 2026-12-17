@@ -13,6 +13,11 @@ import { BarComparisonScene } from './scenes/BarComparisonScene';
 import { TrendCurveScene } from './scenes/TrendCurveScene';
 import { DeepDiveCardsScene } from './scenes/DeepDiveCardsScene';
 import { TakeawayChecklistScene } from './scenes/TakeawayChecklistScene';
+import { GeoMapScene } from './scenes/GeoMapScene';
+import { EntitySpotlightScene } from './scenes/EntitySpotlightScene';
+import { TechShowcaseScene } from './scenes/TechShowcaseScene';
+import { DocumentaryFrameScene } from './scenes/DocumentaryFrameScene';
+import { ScoreboardStatsScene } from './scenes/ScoreboardStatsScene';
 
 const renderSceneBody = (scene: SceneData, themeId: VideoProps['theme'], disclaimer: string) => {
   const theme = THEMES[themeId] || THEMES.cyber_terminal;
@@ -38,6 +43,16 @@ const renderSceneBody = (scene: SceneData, themeId: VideoProps['theme'], disclai
       return <DeepDiveCardsScene scene={scene} theme={theme} />;
     case 'takeaway_checklist':
       return <TakeawayChecklistScene scene={scene} theme={theme} disclaimer={disclaimer} />;
+    case 'geo_map_route':
+      return <GeoMapScene scene={scene} theme={theme} />;
+    case 'entity_spotlight':
+      return <EntitySpotlightScene scene={scene} theme={theme} />;
+    case 'tech_showcase':
+      return <TechShowcaseScene scene={scene} theme={theme} />;
+    case 'documentary_frame':
+      return <DocumentaryFrameScene scene={scene} theme={theme} />;
+    case 'scoreboard_stats':
+      return <ScoreboardStatsScene scene={scene} theme={theme} />;
     default:
       return <DeepDiveCardsScene scene={scene} theme={theme} />;
   }
@@ -67,6 +82,8 @@ export const DynamicExplainer: React.FC<VideoProps> = (props) => {
               theme={theme}
               bgMotif={props.bgMotif}
               headerStyle={props.headerStyle}
+              typographyStyle={props.typographyStyle}
+              transitionStyle={props.transitionStyle}
               badge={sceneData.badge}
               headline={sceneData.headline}
               subtitle={sceneData.subtitle}
@@ -74,6 +91,12 @@ export const DynamicExplainer: React.FC<VideoProps> = (props) => {
               company={props.company}
               sector={props.sector}
               channelName={props.channelName}
+              headerAssetPath={
+                !['geo_map_route', 'entity_spotlight', 'documentary_frame'].includes(sceneData.layout)
+                  ? sceneData.assetPath
+                  : undefined
+              }
+              headerAssetLabel={sceneData.assetLabel}
               sceneIndex={idx}
               totalScenes={props.manifestScenes.length}
             >

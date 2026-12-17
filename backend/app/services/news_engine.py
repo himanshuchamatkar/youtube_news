@@ -43,57 +43,92 @@ class NewsEngine:
             return ""
         return re.sub(r'\s+', ' ', text).strip()
 
-    def filter_and_score(self, article: Dict[str, Any], is_test: bool = False) -> int:
-        title = article["title"].lower()
-        desc = article["description"].lower() if article["description"] else ""
+    def filter_and_score(
+        self,
+        article: Dict[str, Any],
+        is_test: bool = False,
+        scope: str = "all_categories",
+    ) -> int:
+        title = (article.get("title") or "").lower()
+        desc = (article.get("description") or "").lower()
         combined = f"{title} {desc}"
 
-        # 1. Blacklist Check: If it contains any blacklisted term, reject immediately (score 0)
-        for term in self.blacklist:
-            if re.search(r'\b' + re.escape(term) + r'\b', combined):
+        if len(title) < 12:
+            return 0
+
+        # Junk / clickbait / horoscope filter applicable to all scopes
+        spam_terms = ["horoscope", "astrology", "quiz", "crossword", "wordle", "celebrity gossip"]
+        for term in spam_terms:
+            if term in combined:
                 return 0
 
-        # 2. Indian Market Relevance: Check if title/desc contains Indian terms
-        relevance_score = 0
-        has_indian_context = False
-        
-        # Primary check: direct index mentions (NSE, BSE, Nifty, Sensex, SEBI, RBI)
-        primary_terms = ["nifty", "sensex", "bse", "nse", "sebi", "rbi", "rupee"]
-        for term in primary_terms:
-            if re.search(r'\b' + re.escape(term) + r'\b', combined):
-                relevance_score += 15
-                has_indian_context = True
-
-        # Secondary check: general Indian terms/companies
-        for term in self.indian_terms:
-            if term not in primary_terms:
+        if scope == "indian_stocks":
+            # 1. Blacklist Check
+            for term in self.blacklist:
                 if re.search(r'\b' + re.escape(term) + r'\b', combined):
-                    relevance_score += 10
+                    return 0
+
+            # 2. Indian Market Relevance
+            relevance_score = 0
+            has_indian_context = False
+            primary_terms = ["nifty", "sensex", "bse", "nse", "sebi", "rbi", "rupee"]
+            for term in primary_terms:
+                if re.search(r'\b' + re.escape(term) + r'\b', combined):
+                    relevance_score += 15
                     has_indian_context = True
-                    break # Cap at one secondary match to avoid score bloating
 
-        # If it doesn't have any Indian context, reject it (unless provider is local like RSS or GNews-IN)
-        if not has_indian_context and article["provider"] not in ["rss", "gnews"]:
-            return 0
-            
-        relevance_score = min(relevance_score, 30)
+            for term in self.indian_terms:
+                if term not in primary_terms:
+                    if re.search(r'\b' + re.escape(term) + r'\b', combined):
+                        relevance_score += 10
+                        has_indian_context = True
+                        break
 
-        # 3. Financial Importance Check
+            if not has_indian_context and article.get("provider") not in ["rss", "gnews"]:
+                return 0
+            relevance_score = min(relevance_score, 30)
+        else:
+            # Multi-Domain Context Scoring (Stock Market, Tech, Geopolitics, International, Crypto, Sports, Business, Macro)
+            domain_buckets = [
+                ["nifty", "sensex", "nasdaq", "s&p", "stock", "shares", "ipo", "earnings", "profit", "revenue", "dividend", "market"],
+                ["india", "usa", "china", "russia", "ukraine", "europe", "israel", "iran", "summit", "treaty", "trade", "tariff", "sanction", "diplomat", "border", "military"],
+                ["ai", "nvidia", "apple", "google", "microsoft", "openai", "chip", "semiconductor", "launch", "software", "robot", "model", "quantum", "cyber"],
+                ["bitcoin", "ethereum", "crypto", "blockchain", "solana", "etf", "token", "stablecoin"],
+                ["cricket", "ipl", "fifa", "world cup", "championship", "olympics", "nba", "f1", "premier league", "tournament", "final", "medal"],
+                ["inflation", "gdp", "central bank", "fed", "rbi", "interest rate", "oil", "gold", "tariff", "recession"],
+            ]
+            matched_domains = 0
+            keyword_hits = 0
+            for bucket in domain_buckets:
+                bucket_hit = False
+                for kw in bucket:
+                    if re.search(r'\b' + re.escape(kw) + r'\b', combined):
+                        keyword_hits += 1
+                        bucket_hit = True
+                if bucket_hit:
+                    matched_domains += 1
+            if matched_domains == 0 and not article.get("sector"):
+                return 45
+            relevance_score = min(15 + keyword_hits * 5 + matched_domains * 5, 32)
+
+        # 3. Importance & Factual Density (numbers, percentages, concrete events)
         importance_score = 0
-        financial_keywords = [
-            "ipo", "earnings", "profit", "merger", "acquisition", "dividend", 
-            "split", "crash", "rally", "policy", "rate hike", "bonus", "q1", 
-            "q2", "q3", "q4", "revenue", "loss", "securities", "deal"
+        important_keywords = [
+            "ipo", "earnings", "profit", "merger", "acquisition", "dividend",
+            "crash", "rally", "policy", "rate", "revenue", "loss", "deal",
+            "launch", "unveil", "agreement", "summit", "sanctions", "record", "breakthrough",
+            "championship", "final", "billion", "million", "crore", "percent", "%"
         ]
-        for term in financial_keywords:
-            if re.search(r'\b' + re.escape(term) + r'\b', combined):
-                importance_score += 10
-        importance_score = min(importance_score, 20)
+        for term in important_keywords:
+            if term in combined:
+                importance_score += 7
+        if re.search(r'\d+(?:\.\d+)?%|\$|₹|\d+(?:\.\d+)?x\b|\d+\s*(?:billion|million|crore|lakh|gb|tb)', combined):
+            importance_score += 10
+        importance_score = min(importance_score, 24)
 
         # 4. Freshness Scoring
-        freshness_score = 5
+        freshness_score = 8
         if is_test:
-            # Bypass age restriction in test mode to allow evaluating historical RSS feed data
             freshness_score = 15
         else:
             try:
@@ -103,87 +138,80 @@ class NewsEngine:
                 if age_hours <= 12:
                     freshness_score = 15
                 elif age_hours <= 24:
-                    freshness_score = 10
+                    freshness_score = 12
                 elif age_hours <= 48:
-                    freshness_score = 5
+                    freshness_score = 7
                 else:
-                    freshness_score = 0
+                    freshness_score = 2
             except Exception:
                 pass
 
         # 5. Source Credibility
-        # RSS feeds and direct official/high-quality domains get higher points
-        credibility_score = 10
-        if article["provider"] == "rss":
-            credibility_score = 15
-        elif article["source"].lower() in ["reuters", "bloomberg", "economic times", "moneycontrol", "livemint", "business standard"]:
+        credibility_score = 12
+        src_lower = (article.get("source") or "").lower()
+        if any(s in src_lower for s in ["reuters", "bbc", "bloomberg", "economic times", "moneycontrol", "livemint", "techcrunch", "verge", "coindesk", "al jazeera", "espn"]):
+            credibility_score = 17
+        elif article.get("provider") == "rss":
             credibility_score = 15
 
-        # 6. Market Impact Score
+        # 6. Impact Score
         impact_score = 0
         impact_keywords = [
-            "soars", "surges", "plummets", "crashes", "record high", "record low", 
-            "hits", "jumps", "slumps", "tumbles", "skyrockets", "multibagger"
+            "soars", "soared", "surges", "surged", "plummets", "crashes", "plunges", "record",
+            "jumps", "slumps", "tumbles", "historic", "unveils", "unveiled", "launches", "launched",
+            "signs", "signed", "bans", "approves", "wins", "defeats", "clinches", "rallied",
+            "strikes", "crisis", "warning", "surge", "multibagger", "drops", "dropped"
         ]
         for term in impact_keywords:
             if re.search(r'\b' + re.escape(term) + r'\b', combined):
-                impact_score += 15
+                impact_score += 14
                 break
 
-        # Calculate final score
         total_score = relevance_score + importance_score + freshness_score + credibility_score + impact_score
         return min(total_score, 100)
 
-    async def get_daily_news(self, is_test: bool = False) -> List[Dict[str, Any]]:
-        # Fetch from all active sources
-        print("News Engine: Fetching raw news articles...")
+    async def get_daily_news(self, is_test: bool = False, scope: str = "all_categories") -> List[Dict[str, Any]]:
+        print(f"News Engine: Fetching raw news articles (scope={scope})...")
         raw_list = []
-        
-        # Parallel-ish fetches
-        rss_articles = await self.rss.fetch_articles()
+
+        rss_articles = await self.rss.fetch_articles(scope=scope)
         raw_list.extend(rss_articles)
-        
+
         if settings.NEWS_API_KEY:
-            newsapi_articles = await self.newsapi.fetch_articles()
+            newsapi_articles = await self.newsapi.fetch_articles(scope=scope)
             raw_list.extend(newsapi_articles)
-            
+
         if settings.GNEWS_API_KEY:
-            gnews_articles = await self.gnews.fetch_articles()
+            gnews_articles = await self.gnews.fetch_articles(scope=scope)
             raw_list.extend(gnews_articles)
-            
+
         if settings.FINNHUB_API_KEY:
             finnhub_articles = await self.finnhub.fetch_articles()
             raw_list.extend(finnhub_articles)
 
         print(f"News Engine: Fetched {len(raw_list)} raw articles.")
 
-        # Deduplication and filtering
         unique_articles = []
         for raw_art in raw_list:
-            # Clean title
-            raw_art["title"] = self.clean_text(raw_art["title"])
-            raw_art["description"] = self.clean_text(raw_art["description"])
-            
-            # Score
-            score = self.filter_and_score(raw_art, is_test=is_test)
+            raw_art["title"] = self.clean_text(raw_art.get("title", ""))
+            raw_art["description"] = self.clean_text(raw_art.get("description", ""))
+
+            score = self.filter_and_score(raw_art, is_test=is_test, scope=scope)
             raw_art["relevance_score"] = score
-            
-            # Filter minimum score of 70
+
             if score < 70:
                 continue
 
-            # Duplicate check
             is_duplicate = False
             for existing in unique_articles:
                 if raw_art["url"] == existing["url"] or self.jaccard_similarity(raw_art["title"], existing["title"]) > 0.5:
                     is_duplicate = True
                     raw_art["duplicate_of"] = existing.get("id")
                     break
-            
+
             if not is_duplicate:
                 unique_articles.append(raw_art)
 
-        # Sort by relevance score descending
         unique_articles.sort(key=lambda x: x["relevance_score"], reverse=True)
         print(f"News Engine: Found {len(unique_articles)} unique articles above score limit 70.")
         return unique_articles
