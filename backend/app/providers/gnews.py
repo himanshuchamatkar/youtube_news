@@ -14,7 +14,7 @@ class GNewsProvider:
             return []
             
         articles = []
-        if scope == "indian_stocks":
+        if scope in ("indian_stocks", "finance_news"):
             q = '("Nifty" OR "Sensex" OR "Indian stock market" OR "SEBI" OR "NSE" OR "BSE")'
             params = {
                 "q": q,
@@ -24,6 +24,15 @@ class GNewsProvider:
                 "max": 20
             }
             default_country = "IN"
+        elif scope == "tech_news":
+            q = '("artificial intelligence" OR "semiconductor" OR "NVIDIA" OR "OpenAI" OR "tech" OR "cybersecurity" OR "software")'
+            params = {
+                "q": q,
+                "lang": "en",
+                "token": self.api_key,
+                "max": 20
+            }
+            default_country = "GLOBAL"
         else:
             q = '("market" OR "technology" OR "summit" OR "economy" OR "crypto" OR "launch" OR "India")'
             params = {

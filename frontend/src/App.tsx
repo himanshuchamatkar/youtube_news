@@ -179,7 +179,7 @@ function App() {
     target_duration: '30-60 sec',
     language: 'English',
     youtube_privacy: 'public',
-    news_scope: 'all_categories' as 'all_categories' | 'indian_stocks',
+    news_scope: 'all_categories' as 'all_categories' | 'tech_news' | 'finance_news' | 'indian_stocks',
     minimum_news_score: 70,
     auto_upload: true,
     auto_voice: true,
@@ -557,7 +557,7 @@ function App() {
         target_duration: data.target_duration || (vf === 'long' ? `${Math.max(30, lDur - 30)}-${lDur} sec` : `${Math.max(15, sDur - 20)}-${sDur} sec`),
         language: data.language || 'English',
         youtube_privacy: data.youtube_privacy || 'public',
-        news_scope: data.news_scope === 'indian_stocks' ? 'indian_stocks' : 'all_categories',
+        news_scope: (['tech_news', 'finance_news', 'indian_stocks', 'all_categories'].includes(data.news_scope) ? data.news_scope : 'all_categories') as 'all_categories' | 'tech_news' | 'finance_news' | 'indian_stocks',
         minimum_news_score: parseInt(data.minimum_news_score || '70'),
         auto_upload: data.auto_upload === 'true',
         auto_voice: data.auto_voice === 'true',
@@ -812,7 +812,11 @@ function App() {
             <div>
               <h2 className="font-bold text-white text-sm tracking-wide">AI NEWS STUDIO</h2>
               <span className="text-[10px] text-finance-success uppercase font-semibold">
-                {settingsForm.news_scope === 'indian_stocks' ? 'Indian Markets' : 'Multi-Domain AI'}
+                {settingsForm.news_scope === 'tech_news'
+                  ? 'Tech Industry AI'
+                  : settingsForm.news_scope === 'finance_news' || settingsForm.news_scope === 'indian_stocks'
+                  ? 'Finance & Markets'
+                  : 'Multi-Domain AI'}
               </span>
             </div>
           </div>
@@ -2031,18 +2035,64 @@ function App() {
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-[10px] font-bold text-finance-text uppercase tracking-wider mb-2">
-                      News Coverage Scope
-                    </label>
-                    <select
-                      value={settingsForm.news_scope}
-                      onChange={(e) => setSettingsForm(prev => ({ ...prev, news_scope: e.target.value as 'all_categories' | 'indian_stocks' }))}
-                      className="w-full px-4 py-2 bg-finance-dark/50 border border-yellow-500/15 rounded-xl text-white outline-none focus:border-finance-accent/40 text-sm"
-                    >
-                      <option value="all_categories">All Categories — Stocks, Tech, World, Geopolitics, Crypto & Sports</option>
-                      <option value="indian_stocks">Indian Stock Market Only (NSE / BSE / Nifty / Sensex)</option>
-                    </select>
+                  <div className="p-4 rounded-xl bg-finance-dark/50 border border-yellow-500/15 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-[10px] font-bold text-finance-text uppercase tracking-wider">
+                        News Mode Toggle (Tech vs Finance)
+                      </label>
+                      <span className="text-[10px] font-semibold text-finance-accent uppercase">
+                        {settingsForm.news_scope === 'tech_news'
+                          ? 'Open Tech Sources Active'
+                          : settingsForm.news_scope === 'finance_news' || settingsForm.news_scope === 'indian_stocks'
+                          ? 'Finance Sources Active'
+                          : 'All Sources Active'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSettingsForm(prev => ({ ...prev, news_scope: 'finance_news' }))}
+                        className={`px-3 py-2.5 rounded-xl border text-left transition-all ${
+                          settingsForm.news_scope === 'finance_news' || settingsForm.news_scope === 'indian_stocks'
+                            ? 'bg-finance-accent/15 border-finance-accent text-white shadow-sm'
+                            : 'bg-finance-card/40 border-yellow-500/15 text-finance-textMuted hover:border-yellow-500/35'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">Finance News</div>
+                        <div className="text-[10px] opacity-75 mt-0.5">Markets, NSE/BSE &amp; Business</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSettingsForm(prev => ({ ...prev, news_scope: 'tech_news' }))}
+                        className={`px-3 py-2.5 rounded-xl border text-left transition-all ${
+                          settingsForm.news_scope === 'tech_news'
+                            ? 'bg-finance-accent/15 border-finance-accent text-white shadow-sm'
+                            : 'bg-finance-card/40 border-yellow-500/15 text-finance-textMuted hover:border-yellow-500/35'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">Tech News</div>
+                        <div className="text-[10px] opacity-75 mt-0.5">AI, Chips, Startups &amp; Dev</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSettingsForm(prev => ({ ...prev, news_scope: 'all_categories' }))}
+                        className={`px-3 py-2.5 rounded-xl border text-left transition-all ${
+                          settingsForm.news_scope === 'all_categories'
+                            ? 'bg-finance-accent/15 border-finance-accent text-white shadow-sm'
+                            : 'bg-finance-card/40 border-yellow-500/15 text-finance-textMuted hover:border-yellow-500/35'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">All Domains</div>
+                        <div className="text-[10px] opacity-75 mt-0.5">Tech, Finance, World &amp; Sports</div>
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-finance-textMuted">
+                      {settingsForm.news_scope === 'tech_news'
+                        ? 'Fetches from 8 open tech sources: TechCrunch, The Verge, Ars Technica, MIT Tech Review, Wired, Hacker News, InfoQ & IEEE Spectrum.'
+                        : settingsForm.news_scope === 'finance_news' || settingsForm.news_scope === 'indian_stocks'
+                        ? 'Fetches from Moneycontrol, Economic Times, Livemint & BBC Business.'
+                        : 'Combines Tech, Finance, World Geopolitics, Crypto & Sports feeds.'}
+                    </p>
                   </div>
 
                   <div className="flex gap-6">

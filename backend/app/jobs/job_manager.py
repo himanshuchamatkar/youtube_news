@@ -198,20 +198,36 @@ class JobManager:
             
             # Fallback for Test Mode on weekends / holiday market closures
             if not articles and is_test:
-                print("JobManager: Test Mode found 0 articles. Injecting a mock Indian Stock Market news story for end-to-end testing.")
-                articles = [{
-                    "title": "Tata Motors Profit Surges 15% as Q1 Net Profit Reaches Rs 3,200 Crore",
-                    "description": "Tata Motors reported strong quarterly earnings with its consolidated net profit jumping 15 percent to Rs 3,200 crore for the first quarter, driven by margin improvements in its JLR segment and strong passenger car sales in India. Operational revenue grew by 9.4 percent to Rs 1,02,236 crore. Brokerages maintain a buy rating.",
-                    "url": "https://www.moneycontrol.com/news/business/markets/tata-motors-q1-net-profit-jumps-15-percent-1234567.html",
-                    "source": "Moneycontrol",
-                    "provider": "rss",
-                    "published_at": datetime.now(timezone.utc).isoformat(),
-                    "company": "Tata Motors",
-                    "sector": "Automobile",
-                    "country": "India",
-                    "relevance_score": 95,
-                    "status": "raw"
-                }]
+                if news_scope == "tech_news":
+                    print("JobManager: Test Mode found 0 articles. Injecting a mock Tech Industry news story.")
+                    articles = [{
+                        "title": "NVIDIA Unveils Next-Gen AI Chip Architecture Delivering 2.5x Inference Speed",
+                        "description": "NVIDIA announced a new data-center GPU and software stack delivering 2.5x faster inference throughput while cutting cluster power consumption by 30% for enterprise AI deployments.",
+                        "url": "https://techcrunch.com/nvidia-next-gen-ai-architecture-test/",
+                        "source": "TechCrunch",
+                        "provider": "rss",
+                        "published_at": datetime.now(timezone.utc).isoformat(),
+                        "company": "NVIDIA",
+                        "sector": "TECHNOLOGY",
+                        "country": "US",
+                        "relevance_score": 95,
+                        "status": "raw"
+                    }]
+                else:
+                    print("JobManager: Test Mode found 0 articles. Injecting a mock Indian Stock Market news story for end-to-end testing.")
+                    articles = [{
+                        "title": "Tata Motors Profit Surges 15% as Q1 Net Profit Reaches Rs 3,200 Crore",
+                        "description": "Tata Motors reported strong quarterly earnings with its consolidated net profit jumping 15 percent to Rs 3,200 crore for the first quarter, driven by margin improvements in its JLR segment and strong passenger car sales in India. Operational revenue grew by 9.4 percent to Rs 1,02,236 crore. Brokerages maintain a buy rating.",
+                        "url": "https://www.moneycontrol.com/news/business/markets/tata-motors-q1-net-profit-jumps-15-percent-1234567.html",
+                        "source": "Moneycontrol",
+                        "provider": "rss",
+                        "published_at": datetime.now(timezone.utc).isoformat(),
+                        "company": "Tata Motors",
+                        "sector": "Automobile",
+                        "country": "India",
+                        "relevance_score": 95,
+                        "status": "raw"
+                    }]
 
             # Write fetched articles to database
             for art in articles:
@@ -254,7 +270,7 @@ class JobManager:
                     candidate_id = db_art.data[0]["id"] if db_art.data else None
                     candidate["id"] = candidate_id
 
-                    if news_scope == "indian_stocks":
+                    if news_scope in ("indian_stocks", "finance_news"):
                         eval_result = self.gemini.evaluate_article(candidate)
                         print(f"Gemini Eval Title: {candidate['title'][:40]} | Selected: {eval_result.selected} | Score: {eval_result.score}")
                         if eval_result.selected and eval_result.category == "INDIAN_STOCK_MARKET" and not eval_result.needs_verification:
@@ -262,17 +278,17 @@ class JobManager:
                                 winner_article = candidate
                                 winner_evaluation = eval_result
                     else:
-                        # Multi-domain scope: accept top qualified story regardless of category
+                        # Tech News or All Categories scope: select top qualified story
                         from backend.app.services.gemini_service import NewsEvaluation
                         winner_article = candidate
                         winner_evaluation = NewsEvaluation(
                             selected=True,
                             score=candidate.get("relevance_score", 85),
-                            category=candidate.get("sector") or "GLOBAL_NEWS",
-                            reason="Selected highest-impact multi-domain story.",
+                            category=candidate.get("sector") or ("TECHNOLOGY" if news_scope == "tech_news" else "GLOBAL_NEWS"),
+                            reason=f"Selected highest-impact {news_scope} story.",
                             market_impact="HIGH",
                             company=candidate.get("company") or "",
-                            sector=candidate.get("sector") or "Global Briefing",
+                            sector=candidate.get("sector") or ("Technology" if news_scope == "tech_news" else "Global Briefing"),
                             needs_verification=False,
                         )
                         break

@@ -17,9 +17,12 @@ class NewsAPIProvider:
         # Fetch articles from last 2 days
         from_date = (datetime.utcnow() - timedelta(days=2)).strftime("%Y-%m-%d")
         
-        if scope == "indian_stocks":
+        if scope in ("indian_stocks", "finance_news"):
             q = '("Nifty" OR "Sensex" OR "BSE India" OR "NSE India" OR "Indian stock market" OR "SEBI")'
             default_country = "IN"
+        elif scope == "tech_news":
+            q = '("artificial intelligence" OR "semiconductor" OR "NVIDIA" OR "OpenAI" OR "Microsoft" OR "Google" OR "Apple" OR "cybersecurity" OR "cloud computing" OR "chip" OR "software")'
+            default_country = "GLOBAL"
         else:
             q = '("stock market" OR "artificial intelligence" OR "trade agreement" OR "geopolitics" OR "bitcoin" OR "NVIDIA" OR "Reliance" OR "central bank" OR "championship")'
             default_country = "GLOBAL"

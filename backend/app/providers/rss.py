@@ -13,12 +13,21 @@ class RSSProvider:
             "Economic Times Stocks": ("https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms", "STOCK_MARKET", "IN"),
             "Livemint Markets": ("https://www.livemint.com/rss/markets", "STOCK_MARKET", "IN"),
         }
+        # Verified open Tech Industry RSS feeds (no API key required)
+        self.tech_feeds = {
+            "TechCrunch": ("https://techcrunch.com/feed/", "TECHNOLOGY", "GLOBAL"),
+            "The Verge": ("https://www.theverge.com/rss/index.xml", "TECHNOLOGY", "GLOBAL"),
+            "Ars Technica": ("https://feeds.arstechnica.com/arstechnica/technology-lab", "TECHNOLOGY", "GLOBAL"),
+            "MIT Technology Review": ("https://www.technologyreview.com/feed/", "TECHNOLOGY", "GLOBAL"),
+            "Wired": ("https://www.wired.com/feed/rss", "TECHNOLOGY", "GLOBAL"),
+            "Hacker News": ("https://hnrss.org/frontpage", "TECHNOLOGY", "GLOBAL"),
+            "InfoQ": ("https://feed.infoq.com/", "TECHNOLOGY", "GLOBAL"),
+            "IEEE Spectrum": ("https://spectrum.ieee.org/feeds/feed.rss", "TECHNOLOGY", "GLOBAL"),
+        }
         # Multi-domain global & national reputable feeds
         self.global_feeds = {
             "BBC World News": ("https://feeds.bbci.co.uk/news/world/rss.xml", "INTERNATIONAL", "GLOBAL"),
             "BBC Business": ("https://feeds.bbci.co.uk/news/business/rss.xml", "BUSINESS_CORPORATE", "GLOBAL"),
-            "TechCrunch": ("https://techcrunch.com/feed/", "TECHNOLOGY", "GLOBAL"),
-            "The Verge": ("https://www.theverge.com/rss/index.xml", "TECHNOLOGY", "GLOBAL"),
             "CoinDesk Crypto": ("https://www.coindesk.com/arc/outboundfeeds/rss/", "CRYPTO", "GLOBAL"),
             "BBC Sport": ("https://feeds.bbci.co.uk/sport/rss.xml", "SPORTS", "GLOBAL"),
             "Al Jazeera World": ("https://www.aljazeera.com/xml/rss/all.xml", "GEOPOLITICS", "GLOBAL"),
@@ -27,8 +36,16 @@ class RSSProvider:
 
     async def fetch_articles(self, scope: str = "all_categories") -> List[Dict[str, Any]]:
         articles = []
-        active_feeds = dict(self.indian_feeds)
-        if scope != "indian_stocks":
+        if scope == "tech_news":
+            active_feeds = dict(self.tech_feeds)
+        elif scope in ("indian_stocks", "finance_news"):
+            active_feeds = dict(self.indian_feeds)
+            if scope == "finance_news":
+                active_feeds["BBC Business"] = self.global_feeds["BBC Business"]
+        else:
+            active_feeds = {}
+            active_feeds.update(self.indian_feeds)
+            active_feeds.update(self.tech_feeds)
             active_feeds.update(self.global_feeds)
 
         headers = {

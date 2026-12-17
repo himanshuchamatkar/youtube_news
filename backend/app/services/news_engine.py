@@ -62,7 +62,7 @@ class NewsEngine:
             if term in combined:
                 return 0
 
-        if scope == "indian_stocks":
+        if scope in ("indian_stocks", "finance_news"):
             # 1. Blacklist Check
             for term in self.blacklist:
                 if re.search(r'\b' + re.escape(term) + r'\b', combined):
@@ -87,6 +87,33 @@ class NewsEngine:
             if not has_indian_context and article.get("provider") not in ["rss", "gnews"]:
                 return 0
             relevance_score = min(relevance_score, 30)
+        elif scope == "tech_news":
+            # Reject consumer shopping lists / gift guides / accessory reviews so industry news ranks on top
+            consumer_fluff = [
+                "gift guide", "on-sale", "on sale", "best deals", "black friday", "cyber monday",
+                "promo code", "coupon", "buyers guide", "tested several cases", "favorite gifts",
+                "affiliate", "discount code", "under $", "holiday gifts"
+            ]
+            if any(fluff in combined for fluff in consumer_fluff):
+                return 0
+
+            # Strictly evaluate Technology / AI / Chips / Cloud / Software / Cyber / Startups
+            tech_terms = [
+                "ai", "artificial intelligence", "llm", "model", "gpu", "chip", "semiconductor",
+                "nvidia", "amd", "intel", "apple", "google", "microsoft", "meta", "openai",
+                "anthropic", "amazon", "aws", "azure", "cloud", "software", "open source",
+                "linux", "python", "rust", "kubernetes", "cybersecurity", "vulnerability",
+                "breach", "robotics", "quantum", "startup", "funding", "api", "browser",
+                "android", "ios", "developer", "data center", "datacenter", "benchmark",
+                "antitrust", "acquisition", "regulation", "server", "chipmaker"
+            ]
+            tech_hits = sum(1 for kw in tech_terms if re.search(r'\b' + re.escape(kw) + r'\b', combined))
+            if tech_hits == 0 and article.get("sector") != "TECHNOLOGY":
+                return 0
+            # Require at least one concrete tech-industry keyword so generic lifestyle pieces don't hit 100
+            if tech_hits == 0:
+                return 55
+            relevance_score = min(14 + tech_hits * 7, 36)
         else:
             # Multi-Domain Context Scoring (Stock Market, Tech, Geopolitics, International, Crypto, Sports, Business, Macro)
             domain_buckets = [
